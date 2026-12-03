@@ -104,19 +104,18 @@ class Amplifier:
 
 class DelayedInfoTests(unittest.TestCase):
  """Review point 2: a command queued under the label's profile must not reach a model the INFO reply rules out."""
- def test_tuning_queued_before_a_late_4001a_info_is_cancelled_not_sent(self):
+ def test_password_unlock_waits_for_ack_after_late_model_info(self):
   # Identification wait already over (INFO very late), so the label's OM-3501A profile accepts the toggle;
   # the INFO reply arrives in the same read and the worker must recheck before sending.
   # Tuning is the command a 4001A reply must still cancel; basic Operate/Standby is allowed for the 4001A.
   def queue_then_info():
-   m.command('autotune','delayed-info-1');self.assertTrue(m.controls.pending)
+   m.command('autotune','delayed-info-1',password='0000000000');self.assertTrue(m.controls.pending)
    return INFO_4001
   m=Monitor(allow_hardware=True);m.settings.update(host='192.0.2.1',model='OM-3501A')
   amp=Amplifier(m,[b'ST1110- HEXBEAM;PTTOFF;',queue_then_info,b'TE63;',b'TE63;'])
   with patch('live.socket.create_connection',return_value=amp),patch('live.IDENTIFY_SECONDS',0):m.run()
-  self.assertNotIn(b'L',amp.sent);self.assertIsNone(m.controls.pending);self.assertFalse(m.controls.uncertain)
-  self.assertIn('admin password',m.controls.message)
-  self.assertEqual([h['phase'] for h in m.command_history],['queued','cancelled'])
+  self.assertNotIn(b'L',amp.sent);self.assertNotIn(b'0000000000;',amp.sent);self.assertIn(b'P',amp.sent);self.assertIsNone(m.controls.pending);self.assertTrue(m.controls.uncertain)
+  self.assertIn('No retry',m.controls.message)
  def test_controls_take_rechecks_the_profile(self):
   from controls import Controls
   now=time.monotonic();s={'connection':'Connected','_received':now,'status':'Standby','transmitting':False,'controls_verified':True}

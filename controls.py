@@ -1,6 +1,10 @@
 """Single outstanding, non-retrying commands owned by the socket worker."""
-import re,time
+import math,re,time
 COMMANDS={'toggle':(b'O',{'OPERATE','STBY'}),'on':(b'Y',{'PAON','WA'}),'off':(b'Z',{'PAOFF','COON','CO'}),'autotune':(b'L',{'AUTO'}),'autotune-exit':(b'*',{'AUTOESC','SAVE DEFAULT'}),'autotune-stop':(b'8',{'STOP','AUTO:AUTOTUNE ABORTED'}),'fan-temp':(b'3',{'BLOWER:TEMP'}),'fan-ptt':(b'4',{'BLOWER:PTT'}),'fan-always':(b'5',{'BLOWER:ALWAYS'})}
+MANUAL_STEPS={'manual-tune-down':(b'<','TU'),'manual-tune-up':(b'>','TU'),'manual-load-down':(b'-','LO'),'manual-load-up':(b'+','LO')}
+MANUAL_ACTIONS=('manual-start','manual-save','manual-exit',*MANUAL_STEPS)
+COMMANDS.update({'manual-start':(b'M',{'MAN'}),'manual-save':(b'S',{'SAVE'}),'manual-exit':(b'*',{'ESC'})})
+COMMANDS.update({a:(v[0],set()) for a,v in MANUAL_STEPS.items()})
 FAN_ACTIONS=('fan-temp','fan-ptt','fan-always')   # auxiliary fan mode (OM-2501A/3501A/4001A; the OM-4001C has no such command)
 # Seconds to wait for confirmation. Stop and Exit move the tuning capacitors before the amplifier answers, so they get longer.
 TIMEOUTS={'autotune-stop':15,'autotune-exit':15}
@@ -10,6 +14,21 @@ BASIC_ACTIONS=('toggle','on','off',*FAN_ACTIONS)
 ACTIVE_TUNE={'entered','waiting','tuning','unknown','aborted'}
 def tune_guard(action,state,stage=0):
  phase=state.get('autotune_phase')
+ manual=state.get('tune_mode')=='manual' or state.get('manual_phase')=='active'
+ if action in MANUAL_ACTIONS:
+  if state.get('status')!='Operate':return 'Select Operate before manual tuning'
+  if action not in MANUAL_STEPS and state.get('transmitting') is not False:return 'Stop RF before entering, saving or exiting manual tuning'
+  if action in MANUAL_STEPS:
+   key='tune_pct' if action in ('manual-tune-down','manual-tune-up') else 'load_pct';value=state.get(key)
+   if type(value) not in (int,float) or not math.isfinite(value) or not 0<=value<=100:return 'Confirmed capacitor positions are required'
+   if state.get('transmitting') and time.monotonic()-state.get('_measurement',0)>3:return 'Fresh RF measurements are required during manual adjustment'
+  if phase in ACTIVE_TUNE:return 'Exit automatic tuning before manual tuning'
+  if action=='manual-start':
+   if manual and stage==0:return 'Manual tuning is already active'
+   if stage==1 and not manual:return 'Manual tuning state changed'
+  elif not manual:return 'Enter manual tuning before adjusting or saving'
+  return None
+ if manual:return 'Exit manual tuning before other controls'
  if action=='autotune':
   if state.get('status')!='Operate':return 'Select Operate before starting automatic tuning'
   if (stage==0 and phase in ACTIVE_TUNE) or (stage==1 and phase not in ('entered','waiting')):return 'Automatic tuning state changed; review the amplifier'
@@ -27,22 +46,23 @@ def countdown_blocks(status,action):
 def blocked(state,action):
  """True when the model in force may not take this command: unverified models are monitoring only, except that
  a profile with basic_controls still allows Operate/Standby, power on/off and the auxiliary fan mode (never tuning)."""
+ if action in MANUAL_ACTIONS:return state.get('manual_tuning') is not True
  return state.get('controls_verified') is False and not (state.get('basic_controls') is True and action in BASIC_ACTIONS)
 
 class Controls:
- def __init__(self):self.pending=None;self.message='';self.uncertain=False;self.seen=set();self.last_sent=float('-inf');self.last_secret=False;self.rejections=0;self.rejected_stored=False;self.late=None
+ def __init__(self):self.pending=None;self.message='';self.uncertain=False;self.seen=set();self.last_sent=float('-inf');self.last_secret=False;self.rejections=0;self.rejected_stored=False;self.late=None;self.manual_exit_confirmed_id=None
  def request(self,action,key,state,expected_mode=None,password=None,stored=False):
   now=time.monotonic()
   if action not in COMMANDS:raise ValueError('Unknown control')
   if not isinstance(key,str) or not 8<=len(key)<=100:raise ValueError('Invalid request identifier')
-  if password is not None and (action!='autotune' or not isinstance(password,str) or not 1<=len(password)<=10 or not all(33<=ord(c)<=126 and c!=';' for c in password)):raise ValueError('The admin password is 1 to 10 characters, without semicolons')
+  if password is not None and (action not in ('autotune','manual-start') or not isinstance(password,str) or not 1<=len(password)<=10 or not all(33<=ord(c)<=126 and c!=';' for c in password)):raise ValueError('The admin password is 1 to 10 characters, without semicolons')
   if key in self.seen:return
   if self.pending or self.uncertain:raise ValueError('Wait for confirmation; reconnect after an unconfirmed result')
   if state.get('connection')!='Connected' or now-state.get('_received',0)>3:raise ValueError('Fresh amplifier communication is required')
   if blocked(state,action):raise ValueError('Monitoring only: controls are unverified for this model' if action in BASIC_ACTIONS else 'Monitoring only: tuning is not verified for this model')
   if state.get('model_pending'):raise ValueError('Waiting for the amplifier to report its model; try again in a moment')
   if state.get('fault_active') and action!='autotune-stop':raise ValueError('Amplifier fault active; commands are blocked until it clears')
-  if state.get('transmitting') and action!='autotune-stop':raise ValueError('Stop transmission before changing amplifier state')
+  if state.get('transmitting') and action not in ('autotune-stop',*MANUAL_STEPS):raise ValueError('Stop transmission before changing amplifier state')
   reason=tune_guard(action,state)
   if reason:raise ValueError(reason)
   status=state.get('status','Unknown')
@@ -63,8 +83,9 @@ class Controls:
   if blocked(state,self.pending['action']):reason='the amplifier reported a model whose controls are unverified (monitoring only)'
   elif state.get('model_pending'):reason='the amplifier has not reported its model yet'
   elif self.pending['action']=='autotune' and state.get('tune_password') is True and self.pending.get('unlock') is None:reason='the identified amplifier requires an admin password; start tuning again'
+  elif self.pending['action']=='manual-start' and self.pending.get('unlock') is None:reason='the identified amplifier requires an admin password; start manual tuning again'
   elif state.get('fault_active') and self.pending['action']!='autotune-stop':reason='amplifier fault is active'
-  elif state.get('transmitting') and self.pending['action']!='autotune-stop':reason='amplifier is transmitting'
+  elif state.get('transmitting') and self.pending['action'] not in ('autotune-stop',*MANUAL_STEPS):reason='amplifier is transmitting'
   elif state.get('connection')!='Connected' or time.monotonic()-state.get('_received',0)>3:reason='fresh amplifier data is unavailable'
   elif countdown_blocks(state.get('status'),self.pending['action']):reason='amplifier countdown is active'
   elif self.pending['action']=='on' and state.get('status') in ('On','Operate','Standby'):reason='amplifier is already on'
@@ -77,12 +98,13 @@ class Controls:
    self.pending=None;self.message='Command cancelled: '+reason;return None
   self.pending['ever_sent']=True;self.pending['sent']=time.monotonic();self.last_sent=self.pending['sent'];self.message='Sent once; waiting for amplifier confirmation'
   self.last_secret=False
-  if self.pending['action']=='autotune' and self.pending.get('unlock') in (0,1):
+  if self.pending['action'] in ('autotune','manual-start') and self.pending.get('unlock') in (0,1):
    # Admin unlock before tuning (vendor protocol): P, wait for 06H, then the password ending with ';', wait for POK;.
    if self.pending['unlock']==0:self.message='Unlocking tuning: waiting for the amplifier to accept the password step';return b'P'
    secret=self.pending['password'];self.pending['password']=None;self.last_secret=True;self.message='Password sent once; waiting for the amplifier'
    return secret.encode('ascii')+b';'
   if self.pending['action']=='autotune-stop' and self.pending.get('stage')==1:return b'*'   # leave tuning mode after the stop
+  if self.pending['action']=='manual-start' and self.pending.get('stage')==1:return b'&'
   return b'&' if self.pending['action']=='autotune' and self.pending.get('stage')==1 else COMMANDS[self.pending['action']][0]
  NOT_TUNING=re.compile(r'ST[0-9AF]\d{3}-.*')
  @classmethod
@@ -109,16 +131,31 @@ class Controls:
    self.message={'autotune-stop':'Auto-tune stop confirmed by amplifier (late); stop RF manually','autotune-exit':'Automatic tuning exit confirmed by amplifier (late)'}[action];return
   if not self.pending or self.pending['sent'] is None:return
   action=self.pending['action']
-  if action=='autotune' and self.pending.get('unlock') in (0,1):
+  if action in ('autotune','manual-start') and self.pending.get('unlock') in (0,1):
    if self.pending['unlock']==0:
     if 'NAK' in tokens:self.pending=None;self.message='Amplifier is not ready for the admin password. No retry was sent.'
     elif 'ACK' in tokens:self.pending.update(unlock=1,sent=None);self.message='Amplifier ready for the admin password'
    elif 'PSWFAIL' in tokens:self.rejected_stored=bool(self.pending.get('stored'));self.pending=None;self.rejections+=1;self.message='Amplifier rejected the admin password. No retry was sent.'+(' The saved password was removed; enter it again.' if self.rejected_stored else '')
    elif 'POK' in tokens:self.pending.update(unlock=2,sent=None);self.message='Admin mode unlocked; entering automatic tuning'
    return
-  if action in ('autotune','autotune-exit','autotune-stop') and 'BADPSW' in tokens:
+  if action in ('autotune','autotune-exit','autotune-stop',*MANUAL_ACTIONS) and 'BADPSW' in tokens:
    # The amplifier refused the command: the outcome is known, nothing took effect, so this is not an uncertain result.
    self.pending=None;self.message='Amplifier refused the command (admin password required before tuning). No retry was sent.';return
+  if action in MANUAL_ACTIONS:
+   if action=='manual-start':
+    if self.pending.get('stage',0)==0 and 'MAN' in tokens:
+     self.pending.update(stage=1,sent=None);self.message='Manual mode acknowledged; reading current positions';return
+    if self.pending.get('stage')==1:
+     for prefix in ('TU','LO'):
+      if any(re.fullmatch(prefix+r'\d+',t) and 0<=int(t[2:])<=3000 for t in tokens):self.pending[prefix]=True
+     if self.pending.get('TU') and self.pending.get('LO'):self.pending=None;self.message='Manual tuning ready; current positions confirmed'
+   elif action in MANUAL_STEPS:
+    prefix=MANUAL_STEPS[action][1]
+    if any(re.fullmatch(prefix+r'\d+',t) and 0<=int(t[2:])<=3000 for t in tokens):self.pending=None;self.message='Manual capacitor position confirmed'
+   elif any(t in COMMANDS[action][1] for t in tokens):
+    self.manual_exit_confirmed_id=self.pending['id']
+    self.pending=None;self.message='Manual settings saved; tuning exited' if action=='manual-save' else 'Manual tuning exited without saving'
+   return
   if action=='autotune':
    if self.pending.get('stage',0)==0 and 'AUTO' in tokens:
     self.pending.update(stage=1,sent=None);self.message='Automatic mode acknowledged; preparing tuning';return
@@ -153,4 +190,4 @@ class Controls:
  def lost(self):
   if self.pending:
    sent=self.pending.get('ever_sent',self.pending['sent'] is not None);self.pending=None;self.uncertain=sent;self.message='Connection lost; command result unknown. No retry was sent.' if sent else 'Unsent command cancelled'
- def view(self):return {'pending':self.pending is not None,'pending_action':self.pending['action'] if self.pending else None,'cooldown_remaining':max(0,round(2-(time.monotonic()-self.last_sent),2)),'uncertain':self.uncertain,'password_rejections':self.rejections,'message':self.message}
+ def view(self):return {'pending':self.pending is not None,'pending_action':self.pending['action'] if self.pending else None,'cooldown_remaining':max(0,round(2-(time.monotonic()-self.last_sent),2)),'uncertain':self.uncertain,'password_rejections':self.rejections,'manual_exit_confirmed_id':self.manual_exit_confirmed_id,'message':self.message}

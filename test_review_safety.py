@@ -20,7 +20,7 @@ class SafetyReviewTests(unittest.TestCase):
      self.assertIsNone(m.controls.pending)
  def test_unsupported_model_arrival_cancels_already_queued_commands(self):
   for action,mode in (('toggle','Standby'),('on','Off'),('off','Standby')):
-   m=self.monitor();m.state['status']=mode;m.command(action,'queued-model-'+action)
+   m=self.monitor();m.state['status']=mode;m.command(action,'queued-model-'+action,**({'password':'0000000000'} if action=='autotune' else {}))
    m.state['info']={'model':'OM4001C','firmware':'03.42'}
    self.assertIsNone(m.controls.take(m.control_state()));self.assertIsNone(m.controls.pending)
  def test_hard_fault_stays_latched_with_fresh_unrelated_data(self):

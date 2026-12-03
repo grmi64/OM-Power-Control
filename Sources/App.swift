@@ -2,6 +2,11 @@ import Cocoa
 import WebKit
 import Darwin
 
+// Deliver the activating click to web controls instead of consuming it for focus.
+final class FirstClickWebView: WKWebView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var web: WKWebView!
@@ -40,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         config.userContentController.addUserScript(WKUserScript(source:"window.omPreferences={compact:\(savedCompact),alwaysOnTop:\(savedTop),theme:\"\(savedTheme)\"};",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let webData = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(identifier)
         try? FileManager.default.createDirectory(at: webData, withIntermediateDirectories: true)
-        web = WKWebView(frame: window.contentView!.bounds, configuration: config)
+        web = FirstClickWebView(frame: window.contentView!.bounds, configuration: config)
         web.uiDelegate = self; web.navigationDelegate = self
         web.autoresizingMask = [.width,.height]; window.contentView!.addSubview(web)
         applyTheme(savedTheme)

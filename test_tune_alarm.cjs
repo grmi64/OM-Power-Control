@@ -9,7 +9,7 @@ vm.runInContext(script,ctx);
 (async()=>{
  const refresh=async change=>{state={...state,...change};await vm.runInContext('refresh()',ctx)};
  await new Promise(r=>setImmediate(r));
- await node('autotuneStart').onclick();await refresh({transmitting:true});assert.equal(beeps,0,'canceling initial confirmation stays silent');
+ const start=node('autotuneStart').onclick();node('tuneNoticeCancel').onclick();await start;await refresh({transmitting:true});assert.equal(beeps,0,'canceling initial confirmation stays silent');
  await refresh({autotune_phase:'waiting',transmitting:false});await refresh({autotune_phase:'cancelled'});await refresh({transmitting:true});assert.equal(beeps,0,'unused canceled tune cannot sound during later normal RF');
  await refresh({autotune_phase:'idle',transmitting:false});await refresh({autotune_phase:'waiting'});await refresh({autotune_phase:'tuning',transmitting:true});await refresh({autotune_phase:'succeeded'});assert.equal(beeps,1,'current completed tune with RF still on must alarm');
  await refresh({transmitting:null,rf_state_unknown:true});assert.equal(clears,0,'uncertain RF must not silence a current alarm');

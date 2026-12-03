@@ -24,7 +24,16 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
  await nodes.off.onclick();assert.equal(confirmations.length,1);assert.equal(posts.length,1);
  state={...state,status:'Off'};await vm.runInContext('refresh()',ctx);await nodes.on.onclick();assert.equal(confirmations.length,2);assert.equal(posts.length,1);
  state={...state,transmitting:true,status:'Operate'};await vm.runInContext('refresh()',ctx);await nodes.toggle.onclick();assert.equal(posts.length,1);
- state={...state,settings:{...state.settings,callsign:''}};await vm.runInContext('loadedSettings=false;refresh()',ctx);assert.equal(nodes.stationCall.hidden,true);
+ node('callsign').value='N0CALL';
+ await vm.runInContext('refresh()',ctx);
+ assert.equal(nodes.stationCall.textContent,'W1AW','unsaved edits stay in Settings');
+ assert.equal(nodes.callsign.value,'N0CALL','refresh preserves the draft');
+ state={...state,settings:{...state.settings,callsign:'N0CALL'}};
+ await vm.runInContext('refresh()',ctx);
+ assert.equal(nodes.stationCall.textContent,'N0CALL','badge updates even after Settings has initialized');
+ state={...state,settings:{...state.settings,callsign:''}};
+ await vm.runInContext('refresh()',ctx);
+ assert.equal(nodes.stationCall.hidden,true);
  state={...state,connection:'Connected',age_seconds:0,reflected:0,input:21,gain_db:18.3};await vm.runInContext('refresh()',ctx);
  // Reflected and input power each have their own bar meter; gain is a small reading. There is no meter picker any more.
  assert.equal(nodes.secondaryLabel.textContent,'REFLECTED · W');assert.equal(nodes.reflected.textContent,'0');

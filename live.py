@@ -15,7 +15,7 @@ FAULT_TITLES={'hv_fault':'High-voltage fault','hard_fault':'Hard fault'}
 IDENTIFY_SECONDS=5
 EXTRA_FIELDS=(*SLOW_FIELDS,'screen_ma','frequency_khz')
 HELD_FIELDS=(*SLOW_FIELDS,'frequency_khz')
-from controls import Controls,blocked,BASIC_ACTIONS
+from controls import Controls,blocked,BASIC_ACTIONS,MANUAL_ACTIONS
 import settings,admin_password
 from profiles import profile as model_profile,resolve as resolve_profile
 from collections import deque
@@ -83,6 +83,7 @@ class Monitor:
   field_times=s.pop('_field_times',{})
   now=time.monotonic();age=now-s.pop('_received',now)
   s['age_seconds']=round(age,1)
+  s['manual_tuning']=self.control_state()['manual_tuning']
   s['admin_password_saved']=admin_password.exists()
   s['sim_features']=list(self.simulator.FEATURES) if self.simulate and self.simulator else []
   s['tune_test']=self.tune_test;s['tune_test_counts']={k.decode('ascii'):v for k,v in self.tune_test_counts.copy().items()}
@@ -108,10 +109,17 @@ class Monitor:
   # Profiles that hold slow readings keep the last value while the link is up or merely delayed.
   # RF-derived values (screen_ma) never hold, so the transmit guard keeps its strict timeout.
   hold=s['model_profile'].get('hold_slow_readings') is True and s['connection'] in ('Connected','Stale')
+  slow_reading_seconds=profile.get('slow_reading_seconds')
   for key in EXTRA_FIELDS:
    if hold and key in HELD_FIELDS:continue
+   received=field_times.get(key)
+   if slow_reading_seconds is not None and key in SLOW_FIELDS:
+    if s['connection'] in ('Connected','Stale') and received is not None and now-received<=slow_reading_seconds:
+     continue
+    s[key]=None
+    continue
    limit=12 if key=='frequency_khz' else 3
-   if s['connection']!='Connected' or now-field_times.get(key,0)>limit:s[key]=None
+   if s['connection']!='Connected' or received is None or now-received>limit:s[key]=None
   for sign_key,key in (('grid_a_sign','grid_a_v'),('grid_b_sign','grid_b_v')):
    if s['model_profile'].get(sign_key)==-1 and s.get(key) is not None:s[key]=0.0-s[key]
   if s['model_profile'].get('screen_v_zero_while_warming') is True and s.get('status')=='Warming up' and s.get('screen_v') is not None:s['screen_v']=0.0
@@ -158,7 +166,7 @@ class Monitor:
    if active and any(value[k]!=self.settings[k] for k in ('host','port','model')):raise ValueError('Disconnect before changing amplifier address, port or model')
    self.settings=settings.save(value)
  def configure_display(self,value):
-  if not isinstance(value,dict) or set(value)!={'secondary_measurement'}:raise ValueError('Choose a display measurement')
+  if not isinstance(value,dict) or len(value)!=1 or not set(value)<= {'secondary_measurement',*settings.TUNE_NOTICE_KEYS}:raise ValueError('Choose a display preference')
   with self.lock:self.settings=settings.save({**self.settings,**value})
  def trace_command(self,phase,pending,message=''):
   if pending:self.command_history.append({'time':round(time.time(),3),'phase':phase,'source':pending.get('source','standalone'),'action':pending.get('action'),'id':pending.get('id'),'message':message[:300]})
@@ -167,6 +175,7 @@ class Monitor:
    pending={'action':str(action)[:20],'id':str(key)[:100],'source':'DXC' if source=='DXC' else 'standalone'}
    try:
     if self.read_only:raise ValueError('Read-only telemetry: operating and tuning commands are blocked')
+    if action in MANUAL_ACTIONS and source!='standalone':raise ValueError('Manual tuning is available only in the standalone app')
     if self.tune_test:
      from session_protocol import TuneTestSocket
      wire={'toggle':b'O','autotune':b'L','autotune-stop':b'8','autotune-exit':b'*'}.get(action)
@@ -196,7 +205,8 @@ class Monitor:
       if expected_mode!=('Standby' if self.mode_test_sent==0 else 'Operate'):raise ValueError('Mode test requires Standby to Operate, then Operate to Standby')
     if blocked(self.control_state(),action):raise ValueError('Monitoring only: controls are unverified for this model' if action in BASIC_ACTIONS else 'Monitoring only: tuning is not verified for this model')
     duplicate=key in self.controls.seen if isinstance(key,str) else False
-    needs_password=action=='autotune' and self.profile_now().get('tune_password') is True
+    needs_password=action=='manual-start' or (action=='autotune' and self.profile_now().get('tune_password') is True)
+    if needs_password and (self.readiness_test or self.tune_test):raise ValueError('Restricted tuning test does not permit the admin password handshake; use the standalone test app')
     from_saved=bool(needs_password and use_saved and not password)   # only a password read from the file counts as the saved one
     if from_saved:
      password=admin_password.read()
@@ -225,7 +235,11 @@ class Monitor:
   model_pending: the INFO reply has not arrived yet and the identification wait has not passed."""
   now=time.monotonic();fault,_=active_fault(self.state,now)
   pending=self.identify_until is not None and not self.state.get('info') and now<self.identify_until
-  return {**self.state,'fault_active':fault is not None,'controls_verified':self.profile_now()['controls_verified'] is True,'basic_controls':self.profile_now().get('basic_controls') is True,'stop_exits_tuning':self.profile_now().get('stop_exits_tuning') is True,'tune_password':self.profile_now().get('tune_password') is True,'model_pending':pending}
+  info=self.state.get('info') or {};model=''.join(c for c in str(info.get('model','')).upper() if c.isalnum())
+  try:fw=tuple(int(v) for v in info.get('firmware','').split('.'))
+  except (ValueError,AttributeError):fw=()
+  manual=model in ('OM3501A','OM2501A','OM4001A') and fw>=(3,16)
+  return {**self.state,'manual_tuning':manual,'fault_active':fault is not None,'controls_verified':self.profile_now()['controls_verified'] is True,'basic_controls':self.profile_now().get('basic_controls') is True,'stop_exits_tuning':self.profile_now().get('stop_exits_tuning') is True,'tune_password':self.profile_now().get('tune_password') is True,'model_pending':pending}
  def disconnect(self):
   with self.lock:
    self.stop.set()
@@ -296,7 +310,7 @@ class Monitor:
       if self.trace is not None and self.controls.last_secret:self.trace.redact_next=True   # the password must never reach a trace file
       sock.sendall(command);next_status=now+2
       with self.lock:self.trace_command('sent',self.controls.pending)
-     if now>=next_status and not command and not dec.state.get('transmitting') and dec.state.get('status') not in ('Warming up','Cooling down','Off') and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
+     if now>=next_status and not command and not dec.state.get('transmitting') and dec.state.get('status') not in ('Warming up','Cooling down','Off') and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
       with self.lock:waiting=self.controls.pending is not None
       if not waiting:sock.sendall(b'?')
       next_status=now+2
@@ -310,7 +324,7 @@ class Monitor:
       fan_queried=True
       if resolve_profile(self.settings.get('model'),dec.state.get('info'))[0].get('fan_control') is True:sock.sendall(b'2')
      with self.lock:waiting=self.controls.pending is not None
-     if now>=next_frequency and not command and not waiting and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
+     if now>=next_frequency and not command and not waiting and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
       sock.sendall(b'F');next_frequency=now+5
      try:data=sock.recv(8192)
      except socket.timeout:

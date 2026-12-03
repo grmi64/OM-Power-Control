@@ -43,9 +43,22 @@ class Tests(unittest.TestCase):
   m=Monitor(allow_hardware=True);m.state={'connection':'Connected','_received':99,'_field_times':{'plate_a':99,'grid_a_v':99,'grid_b_v':99,'frequency_khz':91},'plate_a':.86,'grid_a_v':75,'grid_b_v':150,'frequency_khz':14078,'screen_ma':-2}
   with patch('live.time.monotonic',return_value=100):
    v=m.snapshot();self.assertEqual(v['plate_a'],.86);self.assertEqual(v['grid_v'],-75);self.assertEqual(v['frequency_khz'],14078);self.assertIsNone(v['screen_ma'])
-  m.state['_received']=104
+  m.state.update(temperature_c=30,_measurement=99,forward=200,swr=1.2)
+  m.state['_field_times'].update(temperature_c=99,screen_ma=99)
   with patch('live.time.monotonic',return_value=104):
-   v=m.snapshot();self.assertIsNone(v['plate_a']);self.assertIsNone(v['grid_v']);self.assertIsNone(v['frequency_khz'])
+   v=m.snapshot();self.assertEqual(v['connection'],'Stale')
+   self.assertEqual((v['plate_a'],v['grid_v'],v['temperature_c']),(.86,-75,30))
+   self.assertIsNone(v['screen_ma']);self.assertIsNone(v['forward']);self.assertIsNone(v['swr'])
+   m.state['_received']=104
+   v=m.snapshot();self.assertEqual(v['connection'],'Connected')
+   self.assertEqual(v['plate_a'],.86);self.assertIsNone(v['screen_ma']);self.assertIsNone(v['forward'])
+  m.state.update(connection='Disconnected')
+  with patch('live.time.monotonic',return_value=105):
+   v=m.snapshot();self.assertIsNone(v['plate_a']);self.assertIsNone(v['temperature_c'])
+  m.state.update(connection='Connected',_received=108,plate_a=.92)
+  m.state['_field_times']['plate_a']=108
+  with patch('live.time.monotonic',return_value=108):
+   v=m.snapshot();self.assertEqual(v['plate_a'],.92);self.assertIsNone(v['temperature_c']);self.assertIsNone(v['grid_v']);self.assertIsNone(v['frequency_khz'])
  def test_connection_failure(self):
   m=Monitor(allow_hardware=True)
   with patch('live.socket.create_connection',side_effect=OSError('Test unavailable')):m.run()

@@ -1,3 +1,50 @@
+## OM Power Control 0.1.36 for macOS (build 62)
+
+- Adds manual Tune and Load adjustments with position readback, frequency, SWR and power. Manual tuning was operator-tested on an OM3501A with firmware 3.42.
+- Manual tuning and supported automatic tuning use the amplifier’s admin password. Tune windows distinguish Hide from a confirmed Exit. The operator controls RF and drive.
+- Adds separate Auto Tune and Manual Tune notices, with an independent “Don’t show again” choice.
+- Keeps slow OM3501A readings visible through brief gaps, aligns the screen-current zero mark, and shows the saved callsign below Stay on top.
+
+Apple silicon Macs running macOS 14 or later. The installer uses the regular OM Power Control app identity and settings. Windows distribution is deferred.
+
+### Development build history
+
+Build 61 closes the Manual Tune window after the amplifier confirms Save and exit or Exit without saving.
+
+Build 60 hides Show Auto Tune window once the amplifier confirms Exit. Hiding an active window still lets it be reopened.
+
+Build 59 uses the green theme colors for the callsign badge and Operate banner. Forward wattage stays amber.
+
+Build 58 moves the callsign badge below Stay on top and keeps it synchronized with saved settings.
+
+Build 57 keeps OM-3501A slow telemetry visible across brief gaps and centers the screen-current zero mark above its label.
+
+Build 56 labels the Manual Tune window button Close before tuning and Hide during an active session. The reopen labels are Show Auto Tune window and Show Manual Tune window.
+
+Build 55 adds separate Auto Tune and Manual Tune notices with an independent, saved “Don’t show again” choice for each. Build 55 uses the display name OM Power Manual Tune.
+
+Build 54 removes the older-firmware OM3501A test override. Manual and automatic tuning use the amplifier admin password, with the existing option to remember an accepted password.
+
+Build 53: Manual tune… is disabled outside Operate, including Standby, and becomes available again in Operate. An already-open manual window retains its existing state and guarded controls.
+
+Build 52: live refresh avoids redundant text-node replacement, preserving selection of unchanged labels and messages. Auto-tune detail is composed before one text update. Live values, bar graphs and warnings continue updating normally.
+
+Build 51: native web controls accept the first activating mouse click, so opening Manual tune does not require a separate click just to focus the window. The OM3501A older-firmware test bypass remains available.
+
+Build 50: isolated OM3501A older-firmware test bypass starts ON for manual/automatic tuning, with a visible session switch to restore password unlock. Actual INFO identity is required; other models and normal builds remain password protected.
+
+Build 49: OM3501A automatic tuning now requires the same P/ACK/password/POK unlock and Remember-on-acceptance flow as manual tuning. A rejected typed password does not overwrite a working saved password.
+
+OM Power Control 0.1.36 manual-tuning development test (build 47)
+
+- Adds a manual-tuning window for reported OM3501A, OM2501A and OM4001A firmware 3.16+. Opening/hiding it sends no commands. Entry uses the admin password handshake, then M/MAN and a read of current Tune/Load positions.
+- Single-step Tune/Load adjustments send one <, >, - or + and wait for the matching returned position; no press-and-hold or retry. Manual/automatic tuning and other operating commands are mutually exclusive.
+- Save and exit requires SAVE; Exit without saving requires ESC. RF must be off for entry, Save and Exit. Adjustments require confirmed manual mode, fresh positions and fresh RF measurements while transmitting. Fault/unknown model/countdown/freshness/uncertain-result guards remain.
+- Frequency, SWR and output power for all three models. Iscreen appears in manual and automatic tuning windows for OM3501A and OM2501A; OM4001A omits it.
+- OM2501A basic operating controls and automatic tuning remain monitoring-only pending validation; manual tuning is a separate development capability. Select Operate on the amplifier itself if app basic controls are unavailable.
+
+Development limits: protocol/simulation implementation, not hardware qualification. See MANUAL-TUNING.md. Actual movement per click and preservation of previously auto-tuned positions on M entry require operator verification. The simulated step and discard behavior are fixtures, not manufacturer guarantees. No automated hardware/RF operations performed.
+
 OM Power Control 0.1.35 prerelease 4 (build 46)
 
 Build 46: tuning window now shows frequency in the header and numeric SWR using the main meter’s green/brown/red scale. Removes the band label. Adds the Screen Current (Iscreen) meter between Load Position and Output Power for OM3501A only; other reported models omit it. Stale/disconnected readings remain unavailable.

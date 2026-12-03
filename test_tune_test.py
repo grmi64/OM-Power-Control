@@ -8,6 +8,8 @@ from test_session_protocol import Socket
 
 class TuneTestTests(unittest.TestCase):
  def setUp(self):
+  import profiles
+  fixture=patch.dict(profiles.PROFILES['OM3501A'],{'tune_password':False});fixture.start();self.addCleanup(fixture.stop)
   self.temp=tempfile.TemporaryDirectory();self.env=patch.dict(os.environ,{'OM_SETTINGS_PATH':str(Path(self.temp.name)/'settings.json')});self.env.start()
  def tearDown(self):self.env.stop();self.temp.cleanup()
  def test_wire_blocks_power_unknown_combined_repeats_and_wrong_order(self):

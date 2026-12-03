@@ -24,7 +24,7 @@ class OfflinePortTests(unittest.TestCase):
   self.fail('Timed out: '+str(self.m.snapshot()))
  def command(self,action):
   self.m.controls.last_sent-=3
-  self.m.command(action,'offline-'+str(time.monotonic_ns()))
+  self.m.command(action,'offline-'+str(time.monotonic_ns()),**({'password':'0000000000'} if action=='autotune' else {}))
   self.wait(lambda:not self.m.snapshot()['control']['pending'])
  def ready(self):
   self.command('toggle');self.command('autotune')
