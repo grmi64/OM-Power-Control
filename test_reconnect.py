@@ -49,6 +49,60 @@ class ReconnectTests(unittest.TestCase):
   self.assertEqual(monitor.snapshot()['connection'],'Disconnected')
   self.assertIn('No amplifier data',monitor.snapshot()['error'])
 
+class TelemetryRecoveryTests(unittest.TestCase):
+ def test_idle_om3501a_retries_through_tcp_and_ack_timeouts_then_recovers(self):
+  failures=[OSError(errno.ETIMEDOUT,'TCP timeout'),TimeoutError('No connection acknowledgement')]
+  monitor,attempts,sent=self.run_timeout(b'STBY;PTTOFF;',failures)
+  self.assertEqual(attempts,4)
+  self.assertTrue(set(sent)<={b'?',b'#',b'F',b'1',b'2'})
+  self.assertEqual(monitor.snapshot()['status'],'Standby')
+  events=[item['event'] for item in monitor.snapshot()['connection_history']]
+  self.assertEqual(sum('idle telemetry reconnect' in event for event in events),1)
+  self.assertEqual(sum('Telemetry reconnect attempt failed' in event for event in events),2)
+ def test_reconnect_stops_at_deadline(self):
+  failures=[OSError(errno.ETIMEDOUT,'TCP timeout')]*5
+  monitor,attempts,_=self.run_timeout(b'STBY;PTTOFF;',failures,recovery_seconds=5)
+  self.assertEqual(attempts,3)
+  self.assertEqual(monitor.snapshot()['connection'],'Disconnected')
+  self.assertIn('Automatic reconnect timed out',monitor.snapshot()['error'])
+ def test_user_disconnect_cancels_the_recovery_window(self):
+  monitor,attempts,_=self.run_timeout(b'STBY;PTTOFF;',[None])
+  self.assertEqual(attempts,2)
+  self.assertEqual(monitor.snapshot()['connection'],'Disconnected')
+  self.assertNotIn('error',monitor.snapshot())
+ def test_timeout_during_transmit_or_fault_requires_operator_reconnect(self):
+  for frame in (b'OPERATE;PTTON;',b'STBY;PTTOFF;HF;'):
+   with self.subTest(frame=frame):
+    monitor,attempts,_=self.run_timeout(frame)
+    self.assertEqual(attempts,1)
+    self.assertEqual(monitor.snapshot()['connection'],'Disconnected')
+ def run_timeout(self,frame,failures=(),recovery_seconds=180):
+  monitor=Monitor(allow_hardware=True);clock=[100.0];attempts=[];sent=[]
+  class QuietSocket:
+   def __init__(self):self.first=True
+   def sendall(self,data):sent.append(data)
+   def recv(self,size):
+    if self.first:
+     self.first=False
+     return frame+b'INFO:2401,224 66,0,03.42,355,OM3501A;'
+    clock[0]+=2
+    raise socket.timeout()
+  @contextmanager
+  def session(endpoint,stop,record,**kwargs):
+   attempts.append(1)
+   if 1<len(attempts)<=len(failures)+1:
+    error=failures[len(attempts)-2]
+    clock[0]+=3
+    if isinstance(error,TimeoutError) and error.errno!=errno.ETIMEDOUT:record('TCP connected')
+    if error is not None:raise error
+    stop.set()
+   else:
+    record('TCP connected')
+   yield QuietSocket(),b'CON;'
+  with patch('live.amplifier_session',session),patch('live.time.monotonic',side_effect=lambda:clock[0]),patch('live.CONNECT_RETRY_DELAY',0),patch('live.TELEMETRY_RETRY_DELAY',0),patch('live.TELEMETRY_RECOVERY_SECONDS',recovery_seconds):
+   monitor.run()
+  return monitor,len(attempts),sent
+
 class SettleTests(unittest.TestCase):
  def test_settings_and_reconnect_wait_for_a_closing_session(self):
   import threading,time
