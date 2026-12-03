@@ -13,7 +13,8 @@ vm.runInContext(script,ctx);
  assert.equal(node('atFrequency').textContent,'3.573 MHz');assert.equal(node('atScreenGauge').hidden,false);assert.equal(node('atScreenValue').textContent,'12 mA');assert.equal(node('atScreenNeedle').hidden,false);assert.equal(node('atScreenNeedle').style.left,'60%');
  for(const swr of [1,1.5,2,3]){await refresh({swr});assert.equal(node('atSWR').textContent,swr.toFixed(1)+':1');assert.equal(node('atSWR').style.color,vm.runInContext('swrReadout(lastState).color',ctx))}
  assert.equal(node('atInput').textContent.includes('Band '),false);
- for(const model of ['OM4001A','OM2501A','UNKNOWN']){await refresh({info:{model}});assert.equal(node('atScreenGauge').hidden,true,model+' must omit Iscreen')}
+ for(const model of ['OM4001A','UNKNOWN']){await refresh({info:{model}});assert.equal(node('atScreenGauge').hidden,true,model+' must omit Iscreen')}
+ await refresh({info:{model:'OM2501A'}});assert.equal(node('atScreenGauge').hidden,false,'OM2501A shows Iscreen');
  await refresh({info:{model:'OM3501A'},screen_ma:-30});assert.equal(node('atScreenGauge').hidden,false);assert.equal(node('atScreenNeedle').style.left,'25%');
  await refresh({age_seconds:20});assert.equal(node('atFrequency').textContent,'— MHz');assert.equal(node('atSWR').textContent,'—');assert.equal(node('atScreenValue').textContent,'— mA');assert.equal(node('atScreenNeedle').hidden,true);
  await refresh({age_seconds:0,transmitting:false});assert.equal(node('atSWR').textContent,'—');

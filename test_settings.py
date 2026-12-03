@@ -43,6 +43,15 @@ class Tests(unittest.TestCase):
    self.assertEqual(m.settings['host'],'');self.assertIsNone(m.controls.pending)
    with self.assertRaises(ValueError):m.configure_display({'secondary_measurement':'bad'})
    with self.assertRaises(ValueError):m.configure_display({'secondary_measurement':'input','host':'192.0.2.2'})
+ def test_tuning_notices_default_to_visible_and_save_independently(self):
+  from live import Monitor
+  with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{'OM_SETTINGS_PATH':str(Path(d)/'prefs.json')}):
+   old={key:value for key,value in settings.DEFAULTS.items() if key not in settings.TUNE_NOTICE_KEYS}
+   self.assertTrue(all(not settings.validate(old)[key] for key in settings.TUNE_NOTICE_KEYS))
+   Monitor().configure_display({'skip_manual_tune_notice':True})
+   self.assertTrue(Monitor().settings['skip_manual_tune_notice'])
+   self.assertFalse(Monitor().settings['skip_auto_tune_notice'])
+   with self.assertRaises(ValueError):Monitor().configure_display({'skip_auto_tune_notice':'true'})
  def test_invalid(self):
   for v in ({**settings.DEFAULTS,'port':0},{**settings.DEFAULTS,'host':'bad/host'},{**settings.DEFAULTS,'port':True}):
    with self.assertRaises(ValueError):settings.validate(v)

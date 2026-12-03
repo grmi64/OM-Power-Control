@@ -8,6 +8,10 @@ from session_protocol import ReadinessTestSocket,ReadOnlySocket
 from test_session_protocol import Socket
 
 class ReadinessTests(unittest.TestCase):
+ def setUp(self):
+  import profiles
+  fixture=patch.dict(profiles.PROFILES['OM3501A'],{'tune_password':False});fixture.start();self.addCleanup(fixture.stop)
+
  def test_wire_allows_only_exact_sequence_and_blocks_power_and_repeats(self):
   wire=Socket([]);sock=ReadinessTestSocket(wire)
   for wanted in ReadinessTestSocket.SEQUENCE:

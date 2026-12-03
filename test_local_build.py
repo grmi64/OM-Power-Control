@@ -18,7 +18,7 @@ class LocalBuildTests(unittest.TestCase):
    m.command('autotune','bad-remember',password='wrong',remember=True);m.controls.take(m.control_state());m.observe_controls(['ACK']);m.controls.take(m.control_state());m.observe_controls(['PSWFAIL'])
    save.assert_not_called();forget.assert_not_called();self.assertFalse(m.controls.rejected_stored);self.assertIsNone(m.controls.pending)
  def test_model_change_rechecks_password_requirement_before_wire_send(self):
-  m=self.monitor();m.settings['model']='OM-3501A';m.state.pop('info');m.command('autotune','changed-model')
+  m=self.monitor();m.settings['model']='OM-3501A';m.state.pop('info');m.controls.request('autotune','changed-model',{**m.control_state(),'tune_password':False})
   m.state['info']={'model':'OM4001A','firmware':'03.42'};self.assertIsNone(m.controls.take(m.control_state()));self.assertIn('admin password',m.controls.message)
 
 class SavedFlagTests(unittest.TestCase):

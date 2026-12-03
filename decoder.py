@@ -85,7 +85,7 @@ class Decoder:
                     self.state['tune_mode']={'-':None,'0':'auto','1':'manual'}[tune_flag.group(1)]
                     if tune_flag.group(1)=='-' and self.state.get('autotune_phase') in ('waiting','tuning','unknown','aborted'):
                         self.state.update(autotune_phase='cancelled',autotune_message='Amplifier left tuning mode',autotune_saved=False,autotune_low_input=False);self.mark('autotune')
-                status_match=re.fullmatch(r'ST([0-9AF]\d{3})-\s*(.*)',token)
+                status_match=re.fullmatch(r'ST([0-9AF]\d{3})[-01]\s*(.*)',token)
                 if status_match:
                     code,name=status_match.groups()
                     self.state['antenna_name']=name.strip()[:80]
@@ -96,6 +96,14 @@ class Decoder:
                     # document also gives ST0000 (no antenna switch) for PA off.
                     self.state['status']='Operate' if tail in ('110','111') else 'Standby' if tail=='100' else 'Off' if tail=='000' else 'Unknown'
                     self.state.pop('countdown',None);self.state.pop('cooling_temp_c',None)
+                if token=='MAN':
+                    self.state.update(tune_mode='manual',manual_phase='active',manual_saved=False,autotune_phase='idle')
+                    self.mark('manual')
+                elif token in ('SAVE','ESC') and self.state.get('tune_mode')=='manual':
+                    self.state.update(tune_mode=None,manual_phase='saved' if token=='SAVE' else 'exited',manual_saved=token=='SAVE')
+                    self.mark('manual')
+                if tune_flag and tune_flag.group(1)=='1':self.state.update(tune_mode='manual',manual_phase='active')
+                elif tune_flag and tune_flag.group(1)=='-' and self.state.get('manual_phase')=='active':self.state.update(manual_phase='exited')
                 if token=='AUTO':
                     self.state.pop('load_pct',None);self.state.pop('tune_pct',None)
                     self._last_plate_current=None;self._saved_tune_release=False;self._tune_save_seen=False

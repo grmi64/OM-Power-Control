@@ -16,6 +16,10 @@ An independent, open-source macOS controller for the OM Power OM-3501A amplifier
 
 The Mac build supports OM3501A operating controls and OM4001A controls/auto-tune based on operator-reported firmware 3.42 testing. Validation is model/firmware specific; remaining hardware checks are listed in [TESTING-OM4001A.md](TESTING-OM4001A.md). OM2501A is monitoring only.
 
+## Manual tuning
+
+Manual tuning is available with reported OM3501A, OM2501A and OM4001A firmware 3.16 or later. See [MANUAL-TUNING.md](MANUAL-TUNING.md) for commands, password handling, model-specific meters and required operator verification. OM2501A basic controls/auto-tune remain monitoring-only; manual tuning is separate. An OM3501A operator tested manual tuning on firmware 3.42. Manual tuning on OM2501A and OM4001A still needs hardware verification.
+
 ## Features
 
 - Forward power, reflected power and calculated SWR.
@@ -27,7 +31,7 @@ The Mac build supports OM3501A operating controls and OM4001A controls/auto-tune
 - Operate/Standby, normal shutdown/cooling, and power-on/warm-up.
 - Automatic tuning with amplifier-confirmed readiness, live measurements, successful completion/automatic saving, Exit and Stop. The operator sets drive power and supplies/stops RF; the app never keys or adjusts the radio.
 - Separate results for RF-interrupted/default-settings recovery and settings saved after Stop. Unexpected replies, delayed status and unconfirmed commands never count as successful tuning.
-- Successful-tune banner stays visible until Dismiss is clicked; a new successful tune shows it again. The main-page tuning-ready message clears once the amplifier leaves the waiting phase. Manual tuning is not included in this release.
+- Successful-tune banner stays visible until Dismiss is clicked; a new successful tune shows it again. The main-page tuning-ready message clears once the amplifier leaves the waiting phase.
 - Amplifier alerts: warnings (WGx) and second-limit alerts (FAx) appear in a banner and expire after 30 s; soft-start errors (FERROR) after 60 s. A hard fault (HF) or high-voltage fault (HVF) replaces the operating state and blocks operating commands (Stop during auto-tune is still allowed). HF and HVF remain latched until you reconnect after recovering on the amplifier; missing fault messages alone never re-enable commands. Faults are tracked separately from warnings, so a warning that arrives during a fault is shown alongside it and never clears it or lifts the command block. The app never sends a fault reset. While cooling above 40 °C the amplifier's reported temperature (CTx) is shown. These messages follow the manufacturer's protocol document and have not been provoked on hardware.
 - Amplifier-confirmed state, transmission guards and no automatic operating-command retries. A PTT-on status reply revokes earlier RF-idle confirmation, including during tuning; an idle-looking status alone does not clear the transmit latch.
 - Full and compact views, saved stay-on-top and optional callsign badge. The compact view adds a row of key readings: plate current, plate voltage, screen voltage and grid voltage (grid f and b separately on the OM-4001A).
@@ -41,7 +45,7 @@ The Mac build supports OM3501A operating controls and OM4001A controls/auto-tune
 
 The initial binary targets Apple Silicon Macs and macOS 14 or later. Older macOS versions, Intel Macs, Windows, other amplifier models and additional firmware revisions need separate builds/testing. Set the amplifier IP address and TCP port in Connection & station, save, then Connect. No USB connection is used. Configure the amplifier's network interface using its manufacturer instructions. Your callsign, address and preferences stay on your computer; they are not part of the download.
 
-Use the amplifier within its manufacturer operating requirements and your station limits. The software preserves the normal cooling and warm-up sequences. Disconnecting or quitting closes remote communication; it does not turn the amplifier off. The amplifier's own protections remain responsible for hardware protection. The app does not implement antenna switching or fault-reset controls. OM4001A automatic tuning is enabled from operator-reported testing and requires admin unlock; OM2501A and unknown models remain monitoring only. See TESTING-OM4001A.md for remaining validation and the unresolved manufacturer question about Stop while RF remains applied.
+Use the amplifier within its manufacturer operating requirements and your station limits. The software preserves the normal cooling and warm-up sequences. Disconnecting or quitting closes remote communication; it does not turn the amplifier off. The amplifier's own protections remain responsible for hardware protection. The app does not implement antenna switching or fault-reset controls. OM4001A automatic tuning is enabled from operator-reported testing and requires admin unlock; OM2501A remains monitoring-only for basic operating controls and Auto Tune. Unknown models remain monitoring-only for all controls. See TESTING-OM4001A.md for remaining validation and the unresolved manufacturer question about Stop while RF remains applied.
 
 ## Protocol status
 
@@ -65,7 +69,7 @@ python3 -m venv .venv
 OM_BUILD_PYTHON="$PWD/.venv/bin/python" scripts/build.sh
 ```
 
-The previously published stable Mac release is 0.1.34 beta; its DMG is Developer ID signed, notarized and stapled. This checkout prepares 0.1.35 prerelease 4 (build 46). Unlike prerelease 3’s Preview app, it uses the normal app identity and saved settings. Quit other copies before opening it; review saved address and auto-connect. Release signing/notarization is verified separately from local ad-hoc test builds.
+OM Power Control 0.1.36 (build 62) uses the regular Mac app identity and settings. Quit other copies before opening it and review the saved address and auto-connect setting. The GitHub release provides the signed and notarized macOS installer.
 
 The default local signature is ad hoc. To sign your own build, set OM_SIGN_IDENTITY to your Developer ID Application identity. Public binary distribution additionally needs a timestamped hardened-runtime signing pass, notarization, stapling and clean-machine installation testing. The build script is a local development build, not the complete public-release pipeline.
 

@@ -10,7 +10,7 @@ class SimulatedAmplifier:
  def __init__(self):
   self.lock=threading.RLock();self.queue=bytearray();self.remote=False
   self.mode='Standby';self.rf=False;self.phase=None;self.abort_origin=None
-  self.started=0;self.transition=None;self.sent=[];self.scenario='success';self.fan='TEMP'
+  self.started=0;self.transition=None;self.sent=[];self.scenario='success';self.fan='TEMP';self.manual_tu=603;self.manual_lo=1875;self.admin=False;self.expect_password=False;self.password=b'0000000000'
  def emit(self,data):self.queue.extend(data)
  # Extra simulator controls a model supports; the page shows them only when listed.
  FEATURES=()
@@ -40,9 +40,24 @@ class SimulatedAmplifier:
  def sendall(self,data):
   with self.lock:
    self.sent.append(data);self.advance()
+   if data==b'P':self.expect_password=True;self.emit(b'\x06');return
+   if self.expect_password and data.endswith(b';'):
+    self.expect_password=False;self.admin=data[:-1]==self.password;self.emit(b'POK;' if self.admin else b'PSWFAIL;');return
+   if data==b'M':
+    if not self.admin:self.emit(b'BADPSW;');return
+    self.phase='manual';self.manual_entry=(self.manual_tu,self.manual_lo);self.emit(b'MAN;');return
+   if self.phase=='manual':
+    if data==b'&':self.emit(b'TU%d;LO%d;'%(self.manual_tu,self.manual_lo));return
+    if data in (b'<',b'>'):
+     self.manual_tu=max(0,min(3000,self.manual_tu+(3 if data==b'>' else -3)));self.emit(b'TU%d;'%self.manual_tu);return
+    if data in (b'-',b'+'):
+     self.manual_lo=max(0,min(3000,self.manual_lo+(3 if data==b'+' else -3)));self.emit(b'LO%d;'%self.manual_lo);return
+    if data in (b'S',b'*'):
+     if data==b'*':self.manual_tu,self.manual_lo=self.manual_entry
+     self.phase=None;self.emit(b'SAVE;' if data==b'S' else b'ESC;');return
    if data==b'C':self.remote=not self.remote;self.emit(b'CON;' if self.remote else b'COFF;')
    elif data==b'?':
-    self.emit({'Operate':b'ST1110- SIMULATED ANTENNA;','Standby':b'ST1100- SIMULATED ANTENNA;','Off':b'ST2000- SIMULATED ANTENNA;','Warming up':b'WA3;','Cooling down':b'CO3;'}[self.mode])
+    self.emit(b'ST11101 SIMULATED ANTENNA;' if self.phase=='manual' else {'Operate':b'ST1110- SIMULATED ANTENNA;','Standby':b'ST1100- SIMULATED ANTENNA;','Off':b'ST2000- SIMULATED ANTENNA;','Warming up':b'WA3;','Cooling down':b'CO3;'}[self.mode])
     if not self.rf:self.emit(b'PTTOFF;')
    elif data==b'F':self.emit(b'FR14078;')
    elif data in (b'2',b'3',b'4',b'5'):
@@ -140,8 +155,8 @@ class Simulated4001A(SimulatedAmplifier):
             if data==b'?':
                 self.sent.append(data);self.advance()
                 code={'Operate':b'ST0111' if self.rf else b'ST0110','Standby':b'ST0100'}.get(self.mode,b'ST0000')
-                # The last status flag is 0 in automatic tuning mode, - otherwise (vendor rev.4).
-                self.emit(code+(b'0'+self.ANTENNA[1:] if self.phase in ('entered','waiting','tuning','aborted','unknown') else self.ANTENNA))
+                # Final flag: 1 manual, 0 automatic, - outside tuning (vendor rev.4).
+                self.emit(code+(b'1'+self.ANTENNA[1:] if self.phase=='manual' else b'0'+self.ANTENNA[1:] if self.phase in ('entered','waiting','tuning','aborted','unknown') else self.ANTENNA))
             elif data==b'#':
                 self.sent.append(data);self.advance();now=self.clock()
                 # The amplifier answers this poll only about every 3.2 s, however often it is sent.
@@ -172,10 +187,16 @@ class Simulated4001A(SimulatedAmplifier):
                 self.sent.append(data);self.advance()
             else:super().sendall(data)
 
+class Simulated2501A(SimulatedAmplifier):
+ def sendall(self,data):
+  if data==b'1':
+   with self.lock:self.sent.append(data);self.emit(b'INFO:0001,0000001,0,03.21,60,OM2501A;')
+  else:super().sendall(data)
+
 def simulator_for(model):
     """Simulator matching the model label; the OM-3501A one is the default."""
     from profiles import profile
-    return Simulated4001A() if profile(model).get('name')=='OM-4001A' else SimulatedAmplifier()
+    return Simulated4001A() if profile(model).get('name')=='OM-4001A' else Simulated2501A() if profile(model).get('name')=='OM-2501A' else SimulatedAmplifier()
 
 @contextmanager
 def simulated_session(amplifier,stop,record):

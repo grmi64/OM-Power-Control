@@ -1,6 +1,7 @@
 import json,os,re,tempfile,sys
 from pathlib import Path
-DEFAULTS={'host':'','port':10001,'auto_connect':False,'callsign':'','model':'OM-3501A','secondary_measurement':'reflected','share_dxc':False}
+TUNE_NOTICE_KEYS=('skip_auto_tune_notice','skip_manual_tune_notice')
+DEFAULTS={**dict.fromkeys(TUNE_NOTICE_KEYS,False),'host':'','port':10001,'auto_connect':False,'callsign':'','model':'OM-3501A','secondary_measurement':'reflected','share_dxc':False}
 def data_directory():
  if sys.platform=='win32':return Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'AppData/Local')))/'OM Power Control'
  return Path.home()/'Library/Application Support/OM3501A Control'
@@ -19,7 +20,9 @@ def validate(value):
  measurement=value.get('secondary_measurement','reflected')
  if measurement not in ('reflected','input','plate_a','gain_db'):raise ValueError('Choose a supported display measurement')
  if 'share_dxc' in value and type(value['share_dxc']) is not bool:raise ValueError('Choose whether to share with DX Caliber')
- return {'share_dxc':value.get('share_dxc') is True,'secondary_measurement':measurement,'host':host,'port':port,'auto_connect':value.get('auto_connect') is True,'callsign':callsign,'model':model}
+ notices={key:value.get(key,False) for key in TUNE_NOTICE_KEYS}
+ if any(type(choice) is not bool for choice in notices.values()):raise ValueError('Invalid tuning notice preference')
+ return {**notices,'share_dxc':value.get('share_dxc') is True,'secondary_measurement':measurement,'host':host,'port':port,'auto_connect':value.get('auto_connect') is True,'callsign':callsign,'model':model}
 def load():
  try:return validate(json.loads(location().read_text()))
  except (OSError,ValueError,TypeError):return dict(DEFAULTS)
