@@ -89,7 +89,11 @@ class Monitor:
   s['tune_test']=self.tune_test;s['tune_test_counts']={k.decode('ascii'):v for k,v in self.tune_test_counts.copy().items()}
   s['autotune_age_seconds']=round(now-field_times.get('autotune',now),1)
   profile,s['model_notice']=resolve_profile(s.get('settings',{}).get('model'),s.get('info'))
-  if s['connection']=='Connected' and age>profile['fresh_seconds']:s['connection']='Stale'
+  if s['connection']=='Connected':
+   # The badge tolerates short gaps independently of RF data and control freshness.
+   badge_limit=profile.get('connection_badge_seconds',profile['fresh_seconds'])
+   s['badge_connection']='Stale' if age>badge_limit else 'Connected'
+   if age>profile['fresh_seconds']:s['connection']='Stale'
   measurement_received=s.pop('_measurement',None)
   measurement_age=now-(measurement_received if measurement_received is not None else 0)
   # Fresh temperatures/status do not refresh an old RF-active indication.
@@ -110,16 +114,20 @@ class Monitor:
   # RF-derived values (screen_ma) never hold, so the transmit guard keeps its strict timeout.
   hold=s['model_profile'].get('hold_slow_readings') is True and s['connection'] in ('Connected','Stale')
   slow_reading_seconds=profile.get('slow_reading_seconds')
+  slow_link=s['connection'] in ('Connected','Stale')
   for key in EXTRA_FIELDS:
    if hold and key in HELD_FIELDS:continue
    received=field_times.get(key)
-   if slow_reading_seconds is not None and key in SLOW_FIELDS:
-    if s['connection'] in ('Connected','Stale') and received is not None and now-received<=slow_reading_seconds:
-     continue
-    s[key]=None
+   if slow_reading_seconds is not None and (key in SLOW_FIELDS or key=='frequency_khz'):
+    limit=12 if key=='frequency_khz' else slow_reading_seconds
+    if not slow_link or received is None or now-received>limit:s[key]=None
     continue
    limit=12 if key=='frequency_khz' else 3
    if s['connection']!='Connected' or received is None or now-received>limit:s[key]=None
+  if s['connection']!='Connected':
+   antenna_received=field_times.get('antenna_name')
+   if not slow_link or slow_reading_seconds is None or antenna_received is None or now-antenna_received>slow_reading_seconds:
+    s['antenna_name']=None
   for sign_key,key in (('grid_a_sign','grid_a_v'),('grid_b_sign','grid_b_v')):
    if s['model_profile'].get(sign_key)==-1 and s.get(key) is not None:s[key]=0.0-s[key]
   if s['model_profile'].get('screen_v_zero_while_warming') is True and s.get('status')=='Warming up' and s.get('screen_v') is not None:s['screen_v']=0.0

@@ -6,7 +6,7 @@ import copy,re
 # documented by the manufacturer for the model. Tuning needs controls_verified.
 PROFILES={
  # Slow telemetry can arrive after the three-second RF freshness window. Retain it briefly for display.
- 'OM3501A':{'slow_reading_seconds':8,'tube_labels':['A','B'],'grid_separate':False,'grid_a_sign':1,'grid_b_sign':1,'hold_slow_readings':False,'screen_v_zero_while_warming':False,'fresh_seconds':3,'grid_zero_when_off':False,'name':'OM-3501A','tune_password':True,'basic_controls':True,'fan_control':True,'min_firmware':[3,16],'full_scale_w':3500,'reflected_max_w':500,'input_max_w':100,'screen_ma_range':[-60,60],'controls_verified':True},
+ 'OM3501A':{'connection_badge_seconds':5,'slow_reading_seconds':8,'tube_labels':['A','B'],'grid_separate':False,'grid_a_sign':1,'grid_b_sign':1,'hold_slow_readings':False,'screen_v_zero_while_warming':False,'fresh_seconds':3,'grid_zero_when_off':False,'name':'OM-3501A','tune_password':True,'basic_controls':True,'fan_control':True,'min_firmware':[3,16],'full_scale_w':3500,'reflected_max_w':500,'input_max_w':100,'screen_ma_range':[-60,60],'controls_verified':True},
  # Protocol per the manufacturer's rev.4 document (OM4001A matches OM3501A apart from two-tube values).
  # Meter ranges match the vendor's own client; controls stay locked until validated on hardware.
  # OM-2501A: 2,500 W class, same protocol family. Monitoring only (no controls) until validated on hardware.

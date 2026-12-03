@@ -36,6 +36,18 @@ class Tests(unittest.TestCase):
   with patch('live.socket.create_connection',return_value=s):m.run()
   self.assertEqual(s.sent.count(b'O'),1)
   self.assertEqual(m.controls.message,'Operating mode confirmed by amplifier')
+ def test_om3501a_badge_has_its_own_timeout(self):
+  m=Monitor(allow_hardware=True);m.settings['model']='OM-3501A'
+  m.state={'connection':'Connected','status':'Standby','_received':100,'_measurement':100,'forward':250,'swr':1.2}
+  for elapsed,connection,badge in ((3,'Connected','Connected'),(3.01,'Stale','Connected'),(5,'Stale','Connected'),(5.01,'Stale','Stale')):
+   with self.subTest(elapsed=elapsed),patch('live.time.monotonic',return_value=100+elapsed):
+    s=m.snapshot();self.assertEqual((s['connection'],s['badge_connection']),(connection,badge))
+    self.assertEqual((s['forward'],s['swr']),(250,1.2) if elapsed<=3 else (None,None))
+    if elapsed>3:
+     with self.assertRaisesRegex(ValueError,'Fresh amplifier communication'):
+      m.command('toggle','badge-stale-guard',expected_mode='Standby')
+  m.state.update(connection='Disconnected')
+  self.assertNotIn('badge_connection',m.snapshot())
  def test_stale_clears_readings(self):
   m=Monitor(allow_hardware=True);m.state={'connection':'Connected','_received':time.monotonic()-4,'_measurement':time.monotonic()-4,'forward':1433,'reflected':12,'swr':1.2}
   s=m.snapshot();self.assertEqual(s['connection'],'Stale');self.assertIsNone(s['forward'])
@@ -44,21 +56,31 @@ class Tests(unittest.TestCase):
   with patch('live.time.monotonic',return_value=100):
    v=m.snapshot();self.assertEqual(v['plate_a'],.86);self.assertEqual(v['grid_v'],-75);self.assertEqual(v['frequency_khz'],14078);self.assertIsNone(v['screen_ma'])
   m.state.update(temperature_c=30,_measurement=99,forward=200,swr=1.2)
-  m.state['_field_times'].update(temperature_c=99,screen_ma=99)
+  m.state.update(antenna_name='HEXBEAM',frequency_khz=14078)
+  m.state['_field_times'].update(temperature_c=99,screen_ma=99,antenna_name=99,frequency_khz=99)
   with patch('live.time.monotonic',return_value=104):
    v=m.snapshot();self.assertEqual(v['connection'],'Stale')
    self.assertEqual((v['plate_a'],v['grid_v'],v['temperature_c']),(.86,-75,30))
    self.assertIsNone(v['screen_ma']);self.assertIsNone(v['forward']);self.assertIsNone(v['swr'])
+   self.assertEqual((v['antenna_name'],v['frequency_khz']),('HEXBEAM',14078))
+   with self.assertRaisesRegex(ValueError,'Fresh amplifier communication'):
+    m.command('toggle','stale-display-guard',expected_mode='Operate')
    m.state['_received']=104
    v=m.snapshot();self.assertEqual(v['connection'],'Connected')
    self.assertEqual(v['plate_a'],.86);self.assertIsNone(v['screen_ma']);self.assertIsNone(v['forward'])
+  with patch('live.time.monotonic',return_value=108):
+   v=m.snapshot();self.assertIsNone(v['temperature_c']);self.assertIsNone(v['antenna_name'])
+   self.assertEqual(v['frequency_khz'],14078)
+  with patch('live.time.monotonic',return_value=112):
+   self.assertIsNone(m.snapshot()['frequency_khz'])
   m.state.update(connection='Disconnected')
   with patch('live.time.monotonic',return_value=105):
    v=m.snapshot();self.assertIsNone(v['plate_a']);self.assertIsNone(v['temperature_c'])
+   self.assertIsNone(v['antenna_name']);self.assertIsNone(v['frequency_khz'])
   m.state.update(connection='Connected',_received=108,plate_a=.92)
   m.state['_field_times']['plate_a']=108
   with patch('live.time.monotonic',return_value=108):
-   v=m.snapshot();self.assertEqual(v['plate_a'],.92);self.assertIsNone(v['temperature_c']);self.assertIsNone(v['grid_v']);self.assertIsNone(v['frequency_khz'])
+   v=m.snapshot();self.assertEqual(v['plate_a'],.92);self.assertIsNone(v['temperature_c']);self.assertIsNone(v['grid_v']);self.assertEqual(v['frequency_khz'],14078)
  def test_connection_failure(self):
   m=Monitor(allow_hardware=True)
   with patch('live.socket.create_connection',side_effect=OSError('Test unavailable')):m.run()

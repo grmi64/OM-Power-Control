@@ -20,6 +20,11 @@ vm.runInContext(script,ctx);
  await refresh({autotune_phase:'idle',transmitting:true,forward:100,reflected:4,swr:1.5,frequency_khz:7100,screen_ma:20});
  assert.equal(node('forward').textContent,'100');assert.equal(node('frequency').textContent,'7.100 MHz');assert.equal(node('swr').textContent,'1.5:1');assert.equal(node('manualScreenValue').textContent,'20 mA');assert.equal(node('manualScreenNeedle').style.left,(100*80/120)+'%');
  assert(writes.forward>0);assert(writes.frequency>0);assert(writes.swr>0);
+ assert.equal(node('commandMessage').textContent,'','Normal transmit does not need a footer warning');
+ assert.equal(node('status').textContent,'Transmitting');
+ for(const id of ['toggle','off']){assert.equal(node(id).disabled,true);assert.match(node(id).title,/stop transmitting/)}
+ await refresh({transmitting:false});
+ assert.equal(node('off').disabled,false,'Power control is available again after transmit');
  await refresh({fault:{kind:'hard_fault',title:'Hard fault',text:'Stop RF'}});assert.match(node('commandMessage').textContent,/fault/i,'warnings still update immediately');
  console.log('Unchanged refreshes retain text nodes; composed static detail stays stable while telemetry, meters and fault feedback keep updating.');
 })().catch(e=>{console.error(e);process.exitCode=1});

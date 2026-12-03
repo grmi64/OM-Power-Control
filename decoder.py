@@ -88,7 +88,7 @@ class Decoder:
                 status_match=re.fullmatch(r'ST([0-9AF]\d{3})[-01]\s*(.*)',token)
                 if status_match:
                     code,name=status_match.groups()
-                    self.state['antenna_name']=name.strip()[:80]
+                    self.state['antenna_name']=name.strip()[:80];self.mark('antenna_name')
                     tail=code[1:]
                     self.state['antenna_number']={'A':10}.get(code[0],int(code[0]) if code[0] in '123456789' else None) if tail in ('100','110') else None
                     # ST1000 was observed with the TCP interface alive and the

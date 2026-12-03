@@ -37,6 +37,11 @@ for(const [connection,kind,badge] of [['Connected','live','LIVE'],['Connecting',
  const v=link({connection,settings:prefs});assert.equal(v.kind,kind);assert.equal(v.badge,badge);assert.equal(v.endpoint,'192.0.2.1:10001');
 }
 assert.equal(link({connection:'Connected',age_seconds:4}).kind,'stale');
+const om3501aGap={connection:'Stale',age_seconds:4,badge_connection:'Connected',model_profile:{fresh_seconds:3,connection_badge_seconds:5}};
+assert.equal(link(om3501aGap).badge,'LIVE');
+assert.match(link(om3501aGap).detail,/RF readings unavailable/);
+assert.equal(p(om3501aGap).kind,'stale');
+assert.equal(link({...om3501aGap,badge_connection:'Stale'}).badge,'STALE');
 for(const connection of ['Connected','Stale','Disconnected']){
  const v=link({simulated:true,connection,settings:prefs});
  assert.equal(v.badge,'SIMULATION');assert.equal(v.kind,'simulation');

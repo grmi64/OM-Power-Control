@@ -6,7 +6,7 @@ function amplifierPresentation(s) {
  const connection=s.connection||'Disconnected';
  if(connection==='Disconnecting')return {kind:'waiting',title:'Disconnecting',detail:'Closing amplifier communication session'};
  if(connection==='Connecting'||connection==='Waiting for amplifier data')return {kind:'waiting',title:'Connecting',detail:connection==='Connecting'?(s.connect_note||'Opening amplifier connection'):'Waiting for amplifier response'};
- if(connection==='Stale')return {kind:'stale',title:'Readings delayed',detail:'Waiting for fresh amplifier data · controls paused'};
+ if(connection==='Stale')return {kind:'stale',title:'Readings delayed',detail:'RF readings unavailable · last reported station readings may still be shown · controls paused'};
  if(connection!=='Connected')return {kind:'offline',title:'Disconnected',detail:'Amplifier state unavailable'};
  const mode=s.status||'Unknown';
  if(s.fault)return {kind:'fault',title:s.fault.kind==='hv_fault'?'High-voltage fault':'Hard fault',detail:s.fault.text};
@@ -61,7 +61,7 @@ if(typeof module!=='undefined')module.exports.fanLabel=fanLabel;
 
 function amplifierControls(s,localPending=false){
  const mode=s.status||'Unknown',c=s.control||{};
- let reason='',offWhileWarming=false;
+ let reason='',offWhileWarming=false,transmitLock=false;
  if(s.readiness_test)reason='Restricted no-RF readiness test: commands are managed by the test; keep the radio idle.';
  else if(s.power_test)reason='Restricted power-cycle test: commands are managed by the test; Operate and tuning are blocked.';
  else if(s.mode_test)reason='Restricted Operate/Standby test: commands are managed by the test; power and tuning are blocked.';
@@ -75,12 +75,12 @@ function amplifierControls(s,localPending=false){
  else if(s.tune_mode==='manual'||s.manual_phase==='active')reason='Manual tuning active; use its window to save or exit.';
  else if(['entered','waiting','tuning','unknown','aborted'].includes(s.autotune_phase))reason='Automatic tuning active; use its controls below.';
  else if(s.rf_state_unknown)reason='RF state is unconfirmed. Keep RF off and check the amplifier; controls remain paused.';
- else if(s.transmitting)reason=Number.isFinite(s.input)&&s.input>0?'Unkey your radio first: the amplifier still sees '+Math.round(s.input)+' W input. Standby and power controls return when RF stops.':'Stop transmission before changing amplifier state.';
+ else if(s.transmitting){reason='Available after you stop transmitting.';transmitLock=true;}
  else if(mode==='Cooling down')reason='Wait for the amplifier countdown to finish.';
  else if(mode==='Warming up')reason='Wait for the amplifier countdown to finish.';
  else if(c.cooldown_remaining>0)reason='Waiting briefly before another command.';
  const disabled=!!reason;
- return {reason,
+ return {reason,transmitLock,
   toggle:{label:mode==='Operate'?'Go to Standby':mode==='Standby'?'Go to Operate':'Toggle Operate / Standby',disabled:disabled||mode==='Off'||!!(s.tune_test&&s.tune_test_counts?.O>=2),expectedMode:['Operate','Standby'].includes(mode)?mode:null},
   on:{label:'Power on',disabled:disabled||!!s.tune_test||['On','Operate','Standby'].includes(mode)},
   off:{label:'Power off',disabled:(disabled&&!offWhileWarming)||!!s.tune_test||mode==='Off'},
@@ -92,14 +92,14 @@ if(typeof module!=='undefined')module.exports.amplifierControls=amplifierControl
 function amplifierConnection(s){
  if(s.simulated)return {endpoint:'Offline simulator',kind:'simulation',badge:'SIMULATION',label:'Offline simulation',detail:'Synthetic readings only; no amplifier connection',error:''};
  const endpoint=s.settings?String(s.settings.host)+':'+String(s.settings.port):'';
- let state=s.connection||'Disconnected';
- if(state==='Connected'&&s.age_seconds>freshSeconds(s))state='Stale';
+ let state=s.badge_connection||s.connection||'Disconnected';
+ if(!s.badge_connection&&state==='Connected'&&s.age_seconds>freshSeconds(s))state='Stale';
  let result={endpoint,kind:'offline',badge:'OFFLINE',label:'Disconnected',detail:'No amplifier connection',error:''};
- if(state==='Connected')result={...result,kind:'live',badge:'LIVE',label:'Connected',detail:'Receiving amplifier data'};
+ if(state==='Connected')result={...result,kind:'live',badge:'LIVE',label:'Connected',detail:s.connection==='Stale'?'RF readings unavailable; operating controls are paused':'Receiving amplifier data'};
  else if(state==='Disconnecting')result={...result,kind:'waiting',badge:'CLOSING',label:'Disconnecting',detail:'Closing amplifier communication session'};
  else if(state==='Connecting')result={...result,kind:'waiting',badge:'CONNECTING',label:'Connecting',detail:s.connect_note||'Opening amplifier connection'};
  else if(state==='Waiting for amplifier data')result={...result,kind:'waiting',badge:'WAITING',label:'Waiting for data',detail:'Connected to the listener; waiting for amplifier data'};
- else if(state==='Stale')result={...result,kind:'stale',badge:'DELAYED',label:'Data delayed',detail:'Fresh amplifier data is delayed; operating controls are paused'};
+ else if(state==='Stale')result={...result,kind:'stale',badge:s.model_profile?.connection_badge_seconds?'STALE':'DELAYED',label:'Data delayed',detail:'Fresh amplifier data is delayed; operating controls are paused'};
  if(s.error){
   const raw=String(s.error);
   result.error=raw.includes('No connection acknowledgement')?'Amplifier did not acknowledge the connection. Try Connect again.':raw.includes('No route to host')?'Cannot reach the amplifier. Check its network connection and address.':raw.includes('No amplifier data for 10 seconds')?'No amplifier data for 10 seconds. The connection was closed.':raw.includes('refused')?'Connection refused. Check the amplifier address and port.':raw;

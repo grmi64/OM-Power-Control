@@ -1,3 +1,11 @@
+## OM Power Control 0.1.37 for macOS (build 65)
+
+- The OM3501A connection badge waits five seconds for telemetry before showing Stale. RF readings and operating controls still use the three-second freshness cutoff.
+- Slow OM3501A readings, including frequency and antenna name, remain visible through brief gaps.
+- Normal transmission shows the Transmitting status without a repeated footer warning. Amplifier faults and command errors remain visible.
+
+Apple silicon Macs running macOS 14 or later.
+
 ## OM Power Control 0.1.36 for macOS (build 62)
 
 - Adds manual Tune and Load adjustments with position readback, frequency, SWR and power. Manual tuning was operator-tested on an OM3501A with firmware 3.42.
