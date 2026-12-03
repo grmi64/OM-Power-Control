@@ -1,3 +1,11 @@
+## OM Power Control 0.1.38 for macOS (build 67)
+
+- OM3501A automatically retries for up to three minutes after a qualifying idle telemetry timeout. This restores monitoring after exiting the amplifier’s front-panel LAN Setup screen.
+- Reconnection restores telemetry without replaying operating commands. The RF freshness cutoff and command confirmation checks remain in effect.
+- Verified on an OM3501A running firmware 3.42 by opening and exiting LAN Setup and observing automatic recovery in Operate.
+
+Apple silicon Macs running macOS 14 or later.
+
 ## OM Power Control 0.1.37 for macOS (build 65)
 
 - The OM3501A connection badge waits five seconds for telemetry before showing Stale. RF readings and operating controls still use the three-second freshness cutoff.

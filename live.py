@@ -25,6 +25,16 @@ from session_protocol import amplifier_session
 # and succeed once it is approved, so retry those failures, and only those, for a short while.
 CONNECT_RETRY_SECONDS=60
 CONNECT_RETRY_DELAY=2
+TELEMETRY_RECOVERY_SECONDS=180
+TELEMETRY_RETRY_DELAY=5
+TELEMETRY_RECOVERY_COOLDOWN=60
+TELEMETRY_RETRY_NOTE='Amplifier readings stopped. Retrying for up to 3 minutes…'
+TELEMETRY_RETRY_EXPIRED='Automatic reconnect timed out after 3 minutes. Exit the amplifier Network screen and click Connect.'
+RECOVER_TELEMETRY=object()
+
+class TelemetryTimeout(TimeoutError):
+ pass
+
 CONNECT_RETRY_NOTE='Waiting for network access to the amplifier. If macOS asks, choose Allow (System Settings > Privacy & Security > Local Network).'
 RETRY_ERRNOS=frozenset((errno.EHOSTUNREACH,errno.ENETUNREACH,errno.ETIMEDOUT,errno.ECONNREFUSED))
 def retryable_connect_error(error):
@@ -254,13 +264,23 @@ class Monitor:
    if self.thread and self.thread.is_alive():self.state={'connection':'Disconnecting'}
  def run(self):
   retry_until=time.monotonic()+CONNECT_RETRY_SECONDS
-  while self.run_once(retry_until):
-   if self.stop.wait(CONNECT_RETRY_DELAY):
-    with self.lock:self.state={**self.state,'connection':'Disconnected'}
+  recovery_until=None
+  while not self.stop.is_set():
+   if recovery_until is not None and time.monotonic()>=recovery_until:
+    self.record_connection(TELEMETRY_RETRY_EXPIRED)
+    with self.lock:self.state={'connection':'Disconnected','error':TELEMETRY_RETRY_EXPIRED}
     return
- def run_once(self,retry_until=None):
-  """One connection attempt. Returns True when a failed TCP connect was left for run() to retry."""
-  dec=Decoder();received=time.monotonic();measurement=0;field_times={};tcp_connected=[False]
+   outcome=self.run_once(retry_until,recovery_until)
+   if not outcome:return
+   if outcome is RECOVER_TELEMETRY:
+    retry_until=None
+    recovery_until=time.monotonic()+TELEMETRY_RECOVERY_SECONDS
+   delay=CONNECT_RETRY_DELAY if recovery_until is None else min(TELEMETRY_RETRY_DELAY,max(0,recovery_until-time.monotonic()))
+   self.stop.wait(delay)
+  with self.lock:self.state={**self.state,'connection':'Disconnected'}
+ def run_once(self,retry_until=None,recovery_until=None):
+  """Run a session and report whether startup or telemetry recovery should retry."""
+  dec=Decoder();received=time.monotonic();measurement=0;field_times={};tcp_connected=[False];first_telemetry=None
   def record(event):
    if event=='TCP connected':tcp_connected[0]=True
    self.record_connection(event)
@@ -296,7 +316,7 @@ class Monitor:
     with self.lock:self.state={'connection':'Waiting for amplifier data','_received':received};self.identify_until=received+IDENTIFY_SECONDS
     while not self.stop.is_set():
      now=time.monotonic()
-     if now-received>10:raise TimeoutError('No amplifier data for 10 seconds')
+     if now-received>10:raise TelemetryTimeout('No amplifier data for 10 seconds')
      with self.lock:
       previous=self.controls.pending;self.controls.tick()
       if previous and self.controls.pending is None:self.trace_command('uncertain',previous,self.controls.message)
@@ -336,7 +356,7 @@ class Monitor:
       sock.sendall(b'F');next_frequency=now+5
      try:data=sock.recv(8192)
      except socket.timeout:
-      if time.monotonic()-received>10:raise TimeoutError('No amplifier data for 10 seconds')
+      if time.monotonic()-received>10:raise TelemetryTimeout('No amplifier data for 10 seconds')
       continue
      if not data:raise ConnectionError('Amplifier closed the connection')
      revision=dec.measurement_revision;field_revisions=dict(dec.field_revisions)
@@ -349,6 +369,7 @@ class Monitor:
      # Session acknowledgments alone do not establish live amplifier telemetry.
      if updates and (dec.measurement_revision!=revision or any(token not in ('CON','COFF') for token in dec.tokens)):
       received=time.monotonic()
+      if first_telemetry is None:first_telemetry=received
       # Only a complete binary frame or explicit transmit-stop confirms fresh power.
       if dec.measurement_revision!=revision:measurement=received
       for key,count in dec.field_revisions.items():
@@ -359,6 +380,10 @@ class Monitor:
        if previous and self.controls.pending is None:self.trace_command('uncertain' if self.controls.uncertain else 'confirmed',previous,self.controls.message)
        self.state={**updates[-1],'connection':'Connected','_received':received,'_measurement':measurement,'_field_times':dict(field_times)}
   except Exception as e:
+   if recovery_until is not None and first_telemetry is None and not self.stop.is_set() and retryable_connect_error(e):
+    self.record_connection('Telemetry reconnect attempt failed ('+str(e)+')')
+    with self.lock:self.state={'connection':'Connecting','connect_note':TELEMETRY_RETRY_NOTE}
+    return True
    if not tcp_connected[0] and retry_until is not None and time.monotonic()<retry_until and not self.stop.is_set() and retryable_connect_error(e):
     self.record_connection('Connection attempt failed ('+str(e)+'); retrying')
     with self.lock:self.state={'connection':'Connecting','connect_note':CONNECT_RETRY_NOTE}
@@ -367,6 +392,21 @@ class Monitor:
    with self.lock:
     previous=self.controls.pending;self.controls.lost()
     if previous:self.trace_command('uncertain' if self.controls.uncertain else 'cancelled',previous,self.controls.message)
+    if (isinstance(e,TelemetryTimeout) and first_telemetry is not None
+        and (recovery_until is None or time.monotonic()-first_telemetry>=TELEMETRY_RECOVERY_COOLDOWN)
+        and not (self.simulate or self.read_only or self.mode_test or self.power_test or self.readiness_test or self.tune_test)
+        and not self.stop.is_set() and not previous and not self.controls.uncertain
+        and self.state.get('connection')=='Connected'
+        and (self.state.get('info') or {}).get('model')=='OM3501A'
+        and self.state.get('status') in ('Off','Standby','Operate')
+        and self.state.get('transmitting') is False
+        and self.state.get('tune_mode') is None
+        and self.state.get('manual_phase')!='active'
+        and self.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted')
+        and not active_fault(self.state,time.monotonic())[0]):
+     self.connection_history.append({'time':round(time.time(),3),'event':'Starting bounded idle telemetry reconnect after timeout'})
+     self.state={'connection':'Connecting','connect_note':TELEMETRY_RETRY_NOTE}
+     return RECOVER_TELEMETRY
     self.state={**self.state,'connection':'Disconnected','error':str(e)}
   finally:
    if self.stop.is_set():
