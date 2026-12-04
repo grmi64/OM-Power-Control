@@ -42,6 +42,28 @@ assert.equal(link(om3501aGap).badge,'LIVE');
 assert.match(link(om3501aGap).detail,/RF readings unavailable/);
 assert.equal(p(om3501aGap).kind,'stale');
 assert.equal(link({...om3501aGap,badge_connection:'Stale'}).badge,'STALE');
+const {amplifierMeterReadings,secondaryMeter:offMeter}=require('./presentation.js');
+const offModel={name:'OM-3501A',fresh_seconds:3,connection_badge_seconds:5,controls_verified:true};
+const offLive={connection:'Connected',badge_connection:'Connected',age_seconds:1,status:'Off',transmitting:false,model_profile:offModel,forward:0,input:0,reflected:0,screen_ma:0,plate_a:0};
+const offGap={...offLive,...om3501aGap,model_profile:offModel,forward:null,input:null,reflected:null,screen_ma:null};
+assert.deepEqual(p(offLive),p(offGap));
+assert.equal(p({...offGap,badge_connection:'Stale',age_seconds:5.1}).kind,'stale');
+assert.equal(p({...offGap,rf_state_unknown:true}).kind,'stale');
+assert.equal(p({...offGap,model_profile:{...offModel,name:'OM-4001A'}}).kind,'stale');
+for(const sample of [offLive,offGap]){
+ const meters=amplifierMeterReadings(sample);
+ assert.equal(meters.forward,null);assert.equal(meters.input,null);assert.equal(meters.screen_ma,null);
+ assert.equal(offMeter(meters,'plate_a').value,0);
+}
+assert.equal(amplifierMeterReadings({...offLive,input:12}).input,12);
+assert.equal(amplifierMeterReadings({...offLive,status:'Standby'}).forward,0);
+assert.equal(c(offLive).on.disabled,false);assert.equal(c(offGap).on.disabled,true);
+const {steadyPowerOnStyle}=require('./presentation.js');
+assert.equal(steadyPowerOnStyle(offLive,false),true);
+assert.equal(steadyPowerOnStyle(offGap,false),true);
+assert.equal(steadyPowerOnStyle(offGap,true),false);
+assert.equal(steadyPowerOnStyle({...offGap,control:{uncertain:true}},false),false);
+assert.equal(steadyPowerOnStyle({...offGap,badge_connection:'Stale',age_seconds:5.1},false),false);
 for(const connection of ['Connected','Stale','Disconnected']){
  const v=link({simulated:true,connection,settings:prefs});
  assert.equal(v.badge,'SIMULATION');assert.equal(v.kind,'simulation');

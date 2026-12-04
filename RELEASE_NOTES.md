@@ -1,3 +1,11 @@
+## OM Power Control 0.1.40 for macOS (build 74)
+
+- With OM3501A high power off, brief telemetry gaps keep the amplifier status, antenna name, slow readings, and Power on button visually steady.
+- During an Off-state band change, frequency and antenna update together when both replies arrive. If the frequency arrives alone, the app shows the new frequency with a dash for the antenna after a short wait.
+- RF readings and operating controls still expire after three seconds of stale telemetry. The connection badge shows Stale after five seconds.
+
+Apple silicon Macs running macOS 14 or later.
+
 ## OM Power Control 0.1.39 for macOS (build 68)
 
 - Adds German, French, and Slovak in **Settings → Appearance → Language**.

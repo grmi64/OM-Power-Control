@@ -1,7 +1,7 @@
 import isolated_settings  # noqa: F401  (keep tests off the real settings file)
 import unittest,socket,time
 from unittest.mock import patch
-from live import Monitor
+from live import Monitor,off_band_readings
 class FakeSocket:
  def __init__(self,monitor):self.monitor=monitor;self.sent=[];self.reads=0
  def __enter__(self):return self
@@ -51,6 +51,16 @@ class Tests(unittest.TestCase):
  def test_stale_clears_readings(self):
   m=Monitor(allow_hardware=True);m.state={'connection':'Connected','_received':time.monotonic()-4,'_measurement':time.monotonic()-4,'forward':1433,'reflected':12,'swr':1.2}
   s=m.snapshot();self.assertEqual(s['connection'],'Stale');self.assertIsNone(s['forward'])
+ def test_off_antenna_name_holds_through_short_gap(self):
+  m=Monitor(allow_hardware=True);m.settings['model']='OM-3501A'
+  m.state={'connection':'Connected','status':'Off','_received':100,'antenna_name':'DOUBLET','_field_times':{'antenna_name':80}}
+  with patch('live.time.monotonic',return_value=104):
+   s=m.snapshot();self.assertEqual((s['connection'],s['badge_connection'],s['antenna_name']),('Stale','Connected','DOUBLET'))
+   m.state['status']='Operate'
+   self.assertIsNone(m.snapshot()['antenna_name'])
+  m.state['status']='Off'
+  with patch('live.time.monotonic',return_value=105.1):
+   self.assertIsNone(m.snapshot()['antenna_name'])
  def test_extra_telemetry_has_independent_freshness(self):
   m=Monitor(allow_hardware=True);m.state={'connection':'Connected','_received':99,'_field_times':{'plate_a':99,'grid_a_v':99,'grid_b_v':99,'frequency_khz':91},'plate_a':.86,'grid_a_v':75,'grid_b_v':150,'frequency_khz':14078,'screen_ma':-2}
   with patch('live.time.monotonic',return_value=100):
@@ -134,6 +144,47 @@ class Tests(unittest.TestCase):
   sock=PollSocket(m)
   with patch('live.socket.create_connection',return_value=sock),patch('live.time.monotonic',side_effect=lambda:clock[0]):m.run()
   self.assertGreaterEqual(sock.sent.count(b'?'),2);self.assertTrue(set(sock.sent)<={b'C',b'?',b'#',b'F',b'1'})
+ def test_high_power_off_refreshes_antenna_with_band(self):
+  clock=[100.0];m=Monitor(allow_hardware=True);m.settings['model']='OM-3501A'
+  class BandSocket(FakeSocket):
+   def recv(self,n):
+    if self.sent.count(b'C')>=2:return b'COFF;'
+    self.reads+=1
+    if self.reads==1:return b'CON;'
+    if self.reads==2:return b'ST2000- DOUBLET;PTTOFF;'
+    if self.reads==3:
+     clock[0]+=5.1
+     return b'FR07074;'
+    if self.reads==4:
+     self.assert_status_query()
+     clock[0]+=.2
+     return b'FR21074;'
+    if self.reads==5:
+     state=m.snapshot()
+     self.interim=(state['antenna_name'],state['frequency_khz'])
+     clock[0]+=.2
+     return b'ST1000- HEXBEAM;'
+    state=m.snapshot()
+    self.monitor.stop.set()
+    self.final=(state['status'],state['antenna_name'],state['frequency_khz'])
+    return b'TE26;'
+   def assert_status_query(self):
+    if self.sent[-2:] != [b'?',b'F']:raise AssertionError(self.sent)
+  sock=BandSocket(m)
+  with patch('live.socket.create_connection',return_value=sock),patch('live.time.monotonic',side_effect=lambda:clock[0]):m.run()
+  self.assertEqual(sock.interim,('DOUBLET',7074))
+  self.assertEqual(sock.final,('Off','HEXBEAM',21074))
+  self.assertEqual(sock.sent.count(b'?'),2)
+  self.assertTrue(set(sock.sent)<={b'C',b'?',b'#',b'F',b'1'})
+ def test_off_band_pair_handles_antenna_first_or_missing(self):
+  previous=(7074,'DOUBLET',None)
+  poll=(100,previous)
+  self.assertEqual(off_band_readings({'frequency_khz':7074,'antenna_name':'HEXBEAM'},{'antenna_name':101},poll,102),previous)
+  data={'frequency_khz':21074,'antenna_name':'DOUBLET'}
+  self.assertEqual(off_band_readings(data,{'frequency_khz':101},poll,102),previous)
+  self.assertEqual(off_band_readings(data,{'frequency_khz':101},poll,103),(21074,None,None))
+  data['antenna_name']=''
+  self.assertEqual(off_band_readings(data,{'frequency_khz':102,'antenna_name':101},poll,102),(21074,'',None))
  def test_fresh_general_telemetry_cannot_refresh_expired_rf_state(self):
   m=Monitor(allow_hardware=True)
   m.state={'connection':'Connected','status':'Operate','transmitting':True,'_received':99,'_measurement':90,'_field_times':{'rf':90,'temperature_c':99},'temperature_c':32,'forward':2474,'input':21,'autotune_phase':'succeeded','autotune_saved':True}
