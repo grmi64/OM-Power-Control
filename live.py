@@ -184,7 +184,7 @@ class Monitor:
    if active and any(value[k]!=self.settings[k] for k in ('host','port','model')):raise ValueError('Disconnect before changing amplifier address, port or model')
    self.settings=settings.save(value)
  def configure_display(self,value):
-  if not isinstance(value,dict) or len(value)!=1 or not set(value)<= {'secondary_measurement',*settings.TUNE_NOTICE_KEYS}:raise ValueError('Choose a display preference')
+  if not isinstance(value,dict) or len(value)!=1 or not set(value)<= {'secondary_measurement','language',*settings.TUNE_NOTICE_KEYS}:raise ValueError('Choose a display preference')
   with self.lock:self.settings=settings.save({**self.settings,**value})
  def trace_command(self,phase,pending,message=''):
   if pending:self.command_history.append({'time':round(time.time(),3),'phase':phase,'source':pending.get('source','standalone'),'action':pending.get('action'),'id':pending.get('id'),'message':message[:300]})
@@ -478,6 +478,8 @@ class Handler(BaseHTTPRequestHandler):
 def create_server(monitor,port=0,preferences=None):
  server=ThreadingHTTPServer(('127.0.0.1',port),Handler);server.daemon_threads=True;server.monitor=monitor;server.token=secrets.token_urlsafe(32)
  server.html=Path(__file__).with_name('live.html').read_text(encoding='utf-8').replace('__TOKEN__',server.token).replace('__PRESENTATION__',Path(__file__).with_name('presentation.js').read_text(encoding='utf-8'))
+ catalog=json.loads(Path(__file__).with_name('translations.json').read_text(encoding='utf-8'))
+ server.html=server.html.replace('/*__TRANSLATIONS__*/','omCatalog = '+json.dumps(catalog).replace('<',r'\u003c')+';')
  server.html=server.html.replace('/*__NATIVE_PREFERENCES__*/','window.omPreferences ??= '+json.dumps(preferences or {})+';')
  return server
 

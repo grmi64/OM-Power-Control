@@ -36,7 +36,7 @@ body.compact .panel:not(#simulationPanel):not(#readOnlyPanel),body.compact .foot
 
 .badge{min-width:112px;justify-content:center}.badge[data-kind=waiting],.badge[data-kind=stale]{color:var(--amber);border-color:var(--ln-a39)}
 .connectionLine{height:26px;margin-bottom:10px;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;--link-color:var(--muted)}
-#linkLabel{flex:0 0 130px;color:var(--link-color);font-weight:600;white-space:nowrap}#linkLabel:before{content:'';display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:currentColor}
+#linkLabel{flex:0 0 auto;color:var(--link-color);font-weight:600;white-space:nowrap}#linkLabel:before{content:'';display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:currentColor}
 #linkEndpoint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:.2px}
 .connectionLine[data-kind=live]{--link-color:var(--green)}.connectionLine[data-kind=waiting],.connectionLine[data-kind=stale]{--link-color:var(--amber)}
 body.compact header{height:30px}body.compact h1{line-height:28px}body.compact .badge{width:100px;min-width:100px;flex-shrink:0}
@@ -258,7 +258,7 @@ body.compact .linkRow{margin:0 0 4px}
 [data-theme^=hc] :focus-visible{outline-width:3px}
 [data-theme^=hc] .track,[data-theme^=hc] .secondaryTrack,[data-theme^=hc] .auxTrack,[data-theme^=hc] .atTrack{outline:1px solid var(--line);outline-offset:1px}
 dialog.settingsDialog .themeRow{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px}
-.themeRow select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font:inherit;font-size:13px}
+.themeRow select{max-width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font:inherit;font-size:13px}
 /* Prominent SWR beside forward watts; responsive without adding height to the power row. */
 .swrReadout{margin-left:auto;flex:0 0 auto;align-self:center;min-width:110px;text-align:center;line-height:1.1}
 .swrReadout .label{display:block;margin-bottom:5px}
@@ -310,17 +310,73 @@ body.compact h1 #modelName{min-width:0;max-width:100%;overflow:hidden;text-overf
 </dialog>
 <dialog id="pwDialog" class="settingsDialog" aria-labelledby="pwTitle"><div class="dialogHead"><strong id="pwTitle">Unlock tuning</strong></div><div class="dialogBody"><p class="note">Tuning is an admin feature of the amplifier. Enter its admin password. It is sent once per tune and never written to a trace or the settings file.</p><label class="note">ADMIN PASSWORD<input id="pwInput" type="password" maxlength="10" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin-top:6px"></label><label class="check" id="pwRememberRow"><input id="pwRemember" type="checkbox" checked>Remember on this computer</label><p class="note" style="margin-top:4px">Saved as a private file that only your user account can read. It is not encrypted. Use Settings to forget it.</p><p id="pwError" class="note" role="alert" style="color:var(--bad)"></p><div class="connectRow"><button id="pwCancel" type="button">Cancel</button><button id="pwOk" type="button">Unlock and start</button></div></div></dialog>
 <dialog id="fanDialog" class="settingsDialog" aria-labelledby="fanTitle"><div class="dialogHead"><strong id="fanTitle">Auxiliary fan</strong><button id="fanClose" type="button" class="settingsPill">Close</button></div><div class="dialogBody"><p class="note">The auxiliary fan can be controlled:</p><div class="fanChoices" id="fanChoices"><label class="check"><input type="radio" name="fanMode" value="temp"><span>By temperature</span></label><label class="check"><input type="radio" name="fanMode" value="ptt"><span>On PTT</span></label><label class="check"><input type="radio" name="fanMode" value="always"><span>Always on</span></label></div><p class="note">The amplifier's current setting is marked Current.</p><p id="fanMessage" class="note" role="status" aria-live="polite"></p><div class="connectRow"><button id="fanSave" type="button" disabled>Save</button></div></div></dialog>
-<dialog id="settingsDialog" class="settingsDialog" aria-labelledby="settingsTitle"><div class="dialogHead"><strong id="settingsTitle">Settings</strong><button id="settingsClose" type="button" class="settingsPill">Close</button></div><div class="dialogBody" id="settingsPanel"><h2 class="dialogSection">Connection</h2><div class="fields"><label>AMPLIFIER ADDRESS<input id="host" type="text" value="" placeholder="Amplifier IP address" spellcheck="false"></label><label>TCP PORT<input id="port" type="number" min="1" max="65535" value="10001"></label><label>MODEL<select id="model"><option value="OM-2501A">OM-2501A</option><option value="OM-3501A">OM-3501A</option><option value="OM-4001A">OM-4001A</option></select></label><label>CALLSIGN<input id="callsign" type="text" maxlength="24" spellcheck="false"></label></div><div class="connectRow"><button id="connect">Connect</button><button id="disconnect">Disconnect</button><button id="save">Save settings</button></div><p id="settingsSaveStatus" role="status" aria-live="polite" hidden></p><label class="check"><input id="auto" type="checkbox">Connect when app starts</label><button id="forgetPw" type="button" hidden style="margin-top:8px">Forget saved admin password</button><label class="check"><input id="shareDXC" type="checkbox">Share readings and controls with DX Caliber</label><p id="connection"></p><h2 class="dialogSection">Appearance</h2><div class="themeRow"><label for="theme">Colour theme</label><select id="theme"><option value="dark">Dark (default)</option><option value="light">Light</option><option value="hc-dark">High contrast dark</option><option value="hc-light">High contrast light</option><option value="cb">Colour-blind safe</option></select></div></div></dialog>
+<dialog id="settingsDialog" class="settingsDialog" aria-labelledby="settingsTitle"><div class="dialogHead"><strong id="settingsTitle">Settings</strong><button id="settingsClose" type="button" class="settingsPill">Close</button></div><div class="dialogBody" id="settingsPanel"><h2 class="dialogSection">Connection</h2><div class="fields"><label>AMPLIFIER ADDRESS<input id="host" type="text" value="" placeholder="Amplifier IP address" spellcheck="false"></label><label>TCP PORT<input id="port" type="number" min="1" max="65535" value="10001"></label><label>MODEL<select id="model"><option value="OM-2501A">OM-2501A</option><option value="OM-3501A">OM-3501A</option><option value="OM-4001A">OM-4001A</option></select></label><label>CALLSIGN<input id="callsign" type="text" maxlength="24" spellcheck="false"></label></div><div class="connectRow"><button id="connect">Connect</button><button id="disconnect">Disconnect</button><button id="save">Save settings</button></div><p id="settingsSaveStatus" role="status" aria-live="polite" hidden></p><label class="check"><input id="auto" type="checkbox">Connect when app starts</label><button id="forgetPw" type="button" hidden style="margin-top:8px">Forget saved admin password</button><label class="check"><input id="shareDXC" type="checkbox">Share readings and controls with DX Caliber</label><p id="connection"></p><h2 class="dialogSection">Appearance</h2><div class="themeRow"><label for="theme">Colour theme</label><select id="theme"><option value="dark">Dark (default)</option><option value="light">Light</option><option value="hc-dark">High contrast dark</option><option value="hc-light">High contrast light</option><option value="cb">Colour-blind safe</option></select></div>
+<div class="themeRow"><label for="language">Language</label><select id="language">
+<option value="system">System default</option><option value="en" lang="en">English</option>
+<option value="de" lang="de">Deutsch</option><option value="fr" lang="fr">Français</option>
+<option value="sk" lang="sk">Slovenčina</option></select></div>
+<p id="languageStatus" hidden class="note" role="status" aria-live="polite"></p></div></dialog>
 <details class="panel"><summary>Instrument details</summary><p class="note">Power and SWR matched the amplifier in live hardware testing. SWR is calculated from forward and reflected power. The reflected-power scaling remains under validation across operating levels. Operating commands are sent once and confirmed by the amplifier. Normal cooling and warm-up cycles are preserved.</p><pre id="raw"></pre></details>
-<div class="foot"><span>ETHERNET · ONE AMPLIFIER CONNECTION</span><span>OM POWER CONTROL · 0.1.36 · MANUAL TUNING TEST · BUILD 53 · by NY6C</span></div></main><script>
+<div class="foot"><span>ETHERNET · ONE AMPLIFIER CONNECTION</span><span>OM POWER CONTROL · NY6C</span></div></main><script>
 __PRESENTATION__
 /*__NATIVE_PREFERENCES__*/
 function amplifierHeading(name){return String(name||'OM3501A').replace(/^OM-(3501A|4001A)$/i,'OM$1');}
 const $=id=>document.getElementById(id);let pending=false,localFeedback='';
-function writeText(element,value){
- const text=String(value??'');
+// Retain the source strings so changing language can restore English.
+const staticMessages = [];
+if (document.createTreeWalker) {
+ const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+ while (walker.nextNode()) {
+  const node = walker.currentNode, source = node.data, key = source.trim();
+  if (Object.hasOwn(omCatalog, key) && !node.parentElement.closest('option[lang], script, style')) {
+   staticMessages.push(() => {
+    if (node.isConnected) node.data = source.replace(key, () => omText(key));
+   });
+  }
+ }
+ for (const element of document.querySelectorAll('[aria-label], [placeholder]')) {
+  for (const attr of ['aria-label', 'placeholder']) {
+   const source = element.getAttribute(attr);
+   if (source) staticMessages.push(() => element.setAttribute(attr, omText(source)));
+  }
+ }
+}
+const languageControl = $('language');
+let languagePreference;
+function applyLanguage(preference) {
+ const languages = window.navigator?.languages || [window.navigator?.language];
+ const next = resolveLanguage(preference, languages);
+ languagePreference = preference;
+ if (next === omLanguage) return;
+ omLanguage = next;
+ document.documentElement?.setAttribute?.('lang', next);
+ for (const translate of staticMessages) translate();
+ writeText($('view'), compact ? 'Full view' : 'Compact view');
+}
+languageControl.onchange = async () => {
+ const previous = languagePreference || 'system';
+ const selected = languageControl.value;
+ languageControl.disabled = true;
+ try {
+  await action('/display-settings', {language: selected});
+  applyLanguage(selected);
+  $('languageStatus').hidden = true;
+  writeText($('languageStatus'), '');
+ } catch {
+  languageControl.value = previous;
+  $('languageStatus').hidden = false;
+  writeText($('languageStatus'), 'Could not save the language preference.');
+ } finally {
+  languageControl.disabled = false;
+ }
+};
+
+function writeText(element,value,translate=true){
+ const source=String(value??'');
+ const text=translate ? omText(source) : source;
  if(element.textContent!==text)element.textContent=text;
 }
+function confirmTranslated(message){return confirm(omText(message))}
 function renderSimulation(s){$('readOnlyPanel').hidden=!(s.read_only||s.mode_test||s.power_test||s.readiness_test||s.tune_test);writeText($('readOnlyPanel'),s.tune_test?'OPERATOR RF TUNE TEST · One tune only. You control RF. Power commands blocked.':s.readiness_test?'NO-RF READINESS TEST · Keep the radio idle. Power commands are blocked.':s.power_test?'POWER-CYCLE TEST · '+s.power_test_sent+'/2 power commands sent. Operate and tuning are blocked.':s.mode_test?'OPERATE / STANDBY TEST · '+s.mode_test_sent+'/2 mode commands sent. Power and tuning are blocked.':'READ-ONLY TELEMETRY · Operating and tuning commands are blocked.');$('simulationPanel').hidden=!s.simulated;$('simExtras').hidden=!(s.simulated&&Array.isArray(s.sim_features)&&s.sim_features.length>0);$('shareDXC').disabled=!!(s.simulated||s.read_only||s.mode_test||s.power_test||s.readiness_test||s.tune_test);if(s.simulated){if(s.settings&&s.settings.model&&$('simModel').value!==s.settings.model&&$('simModelState').textContent.indexOf('Switching')!==0)$('simModel').value=s.settings.model;writeText($('simRFState'),'Simulated RF '+(s.transmitting?'ON — operator must stop RF':'off'));$('simRFOn').disabled=s.connection!=='Connected'||s.transmitting;$('simRFOff').disabled=s.connection!=='Connected';}}
 async function simulationModel(model){
  const state=$('simModelState');writeText(state,'Switching to '+model+'…');
@@ -334,10 +390,10 @@ async function simulationExtra(body,label){try{await action('/simulation',body);
 async function simulationRF(rf){try{await action('/simulation',{rf,scenario:$('simScenario').value})}catch(e){writeText($('simRFState'),e.message)}}
 $('simRFOn').onclick=()=>simulationRF(true);$('simRFOff').onclick=()=>simulationRF(false);$('simModel').onchange=()=>simulationModel($('simModel').value);$('simPowerOn').onclick=()=>simulationExtra({power:true},'PA on');$('simPowerOff').onclick=()=>simulationExtra({power:false},'PA off');$('simAlertSend').onclick=()=>{const o=$('simAlert');return simulationExtra({alert:o.value},o.options&&o.selectedIndex>=0?o.options[o.selectedIndex].text:o.value)};
 async function action(path,body){const r=await fetch(path,{method:'POST',headers:{'X-OM-Token':'__TOKEN__','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed')}
-function renderMeter(s,key,ids){const m=secondaryMeter(s,key);writeText($(ids.label),m.label.toUpperCase()+' · '+m.unit);writeText($(ids.value),m.value===null?'—':m.value.toLocaleString(undefined,{minimumFractionDigits:m.digits,maximumFractionDigits:m.digits}));$(ids.value).style.color=m.color;$(ids.bar).style.background=m.color;$(ids.bar).style.clipPath='inset(0 '+(100-m.position)+'% 0 0)';renderMarks($(ids.ticks),m.tickMarks);$(ids.track).setAttribute('aria-label',m.menu);$(ids.track).setAttribute('aria-valuemax',m.max);$(ids.track).setAttribute('aria-valuetext',m.value===null?'Unavailable':m.value+' '+m.unit);if(m.value===null)$(ids.track).removeAttribute('aria-valuenow');else $(ids.track).setAttribute('aria-valuenow',Math.max(0,Math.min(m.max,m.value)))}
+function renderMeter(s,key,ids){const m=secondaryMeter(s,key);writeText($(ids.label),m.label.toUpperCase()+' · '+m.unit);writeText($(ids.value),m.value===null?'—':m.value.toLocaleString(undefined,{minimumFractionDigits:m.digits,maximumFractionDigits:m.digits}));$(ids.value).style.color=m.color;$(ids.bar).style.background=m.color;$(ids.bar).style.clipPath='inset(0 '+(100-m.position)+'% 0 0)';renderMarks($(ids.ticks),m.tickMarks);$(ids.track).setAttribute('aria-label',omText(m.menu));$(ids.track).setAttribute('aria-valuemax',m.max);$(ids.track).setAttribute('aria-valuetext',m.value===null?omText('Unavailable'):m.value+' '+m.unit);if(m.value===null)$(ids.track).removeAttribute('aria-valuenow');else $(ids.track).setAttribute('aria-valuenow',Math.max(0,Math.min(m.max,m.value)))}
 function renderSecondary(s){renderMeter(s,'reflected',{label:'secondaryLabel',value:'reflected',track:'secondaryTrack',bar:'secondaryBar',ticks:'secondaryTicks'});renderMeter(s,'input',{label:'inputLabel',value:'inputValue',track:'inputTrack',bar:'inputBar',ticks:'inputTicks'})}
 let mode='Unknown',loadedSettings=false,lastState={connection:'Disconnected'};
-function renderConnection(s){const p=amplifierConnection(s);for(const [id,text] of [['badge',p.badge],['linkLabel',p.label],['linkEndpoint',p.endpoint]])if($(id).textContent!==text)writeText($(id),text);for(const id of ['badge','connectionLine'])if($(id).dataset.kind!==p.kind)$(id).dataset.kind=p.kind;$('badge').classList.toggle('live',p.kind==='live');$('connectionLine').title=p.detail+(p.endpoint?' · '+p.endpoint:'');$('linkEndpoint').title=p.endpoint;return p}
+function renderConnection(s){const p=amplifierConnection(s);for(const [id,text] of [['badge',p.badge],['linkLabel',p.label],['linkEndpoint',p.endpoint]])writeText($(id),text,id!=='linkEndpoint'||p.kind==='simulation');for(const id of ['badge','connectionLine'])if($(id).dataset.kind!==p.kind)$(id).dataset.kind=p.kind;$('badge').classList.toggle('live',p.kind==='live');$('connectionLine').title=omText(p.detail)+(p.endpoint?' · '+p.endpoint:'');$('linkEndpoint').title=p.endpoint;return p}
 const dismissibleAutotunePhases=new Set(['succeeded','cancelled','defaults','stopped-exited']);
 let dismissedAutotunePhase=null,atExitRequested=false;
 $('autotuneDismiss').onclick=()=>{if(!dismissibleAutotunePhases.has(lastState.autotune_phase))return;dismissedAutotunePhase=lastState.autotune_phase;renderAutotune(lastState);};
@@ -379,7 +435,7 @@ function tuneResultNeedsStop(s,p){
 }
 function renderAutotuneDialog(s,p){const d=$('autotuneDialog');if(!d)return;if(p.phase!==atHiddenPhase)atHiddenPhase=null;trackTuneInput(p);const needsStop=tuneResultNeedsStop(s,p);
  if(!p.visible){tuneAlarm(0);if(d.open)d.close();return}
- writeText($('atTitle'),p.title);let detailText=p.detail;
+ writeText($('atTitle'),p.title);let detailText=omText(p.detail);
  const live=s.connection==='Connected'&&!(s.age_seconds>freshSeconds(s));
  writeText($('atFrequency'),(live&&Number.isFinite(s.frequency_khz)?(s.frequency_khz/1000).toFixed(3):'—')+' MHz');
  const swr=swrReadout(s);writeText($('atSWR'),swr.text);$('atSWR').style.color=swr.color;
@@ -391,25 +447,25 @@ function renderAutotuneDialog(s,p){const d=$('autotuneDialog');if(!d)return;if(p
   const m=auxiliaryMeter(s);writeText($('atScreenValue'),(m.value===null?'—':m.value.toFixed(0))+' mA');
   $('atScreenNeedle').hidden=m.value===null;$('atScreenNeedle').style.left=m.position+'%';
   $('atScreenTrack').setAttribute('aria-valuemin',m.min);$('atScreenTrack').setAttribute('aria-valuemax',m.max);
-  $('atScreenTrack').setAttribute('aria-valuetext',m.value===null?'Unavailable':m.value+' mA');
+  $('atScreenTrack').setAttribute('aria-valuetext',m.value===null?omText('Unavailable'):m.value+' mA');
   if(m.value===null)$('atScreenTrack').removeAttribute('aria-valuenow');else $('atScreenTrack').setAttribute('aria-valuenow',Math.max(m.min,Math.min(m.max,m.value)));
   renderMarks($('atScreenTicks'),m.ticks.map((t,k)=>({position:t.position,label:t.label+(k===m.ticks.length-1?' mA':'')})));
  }
 
- if(p.gauges.lowInput&&s.autotune_message)detailText+=' Amplifier said: "'+String(s.autotune_message).slice(0,80)+'"';
+ if(p.gauges.lowInput&&s.autotune_message)detailText+=' '+omText('Amplifier said: "{0}"',String(s.autotune_message).slice(0,80));
  /* A finished or failed tune: say so plainly and tell the operator to stop RF until the amplifier reports it is off. */
  /* The amplifier states the minimum itself when the drive is too low; that beats the measured table. */
  const need=p.gauges.minInputW??(atBand?s.model_profile?.tune_min_input_w?.[atBand]:null),fmtW=v=>Number.isInteger(v)?String(v):v.toFixed(1);
  const result={succeeded:['SUCCESSFUL AUTOTUNE','success'],aborted:['AUTO-TUNE ABORTED','fail'],unknown:['RESULT UNKNOWN','fail']}[p.phase]||(p.phase==='cancelled'&&needsStop?['AUTO-TUNE STOPPED','fail']:null),box=$('atResult');box.hidden=!result;if(!result)tuneAlarm(0);
- if(result){const stop=needsStop,low=!!need&&result[1]==='fail'&&atPeak!==null&&atPeak<need;box.dataset.kind=result[1];box.dataset.stop=String(stop);writeText($('atResultTitle'),low?'INCREASE INPUT TO '+fmtW(need)+' W':result[0]);tuneAlarm(stop?(result[1]==='success'?880:520):0);writeText($('atResultAction'),stop?'STOP TRANSMITTING NOW':!atAlarmArmed?'Auto-tune session ended.':result[1]==='success'?'RF is off. You can exit auto-tune.':low?'RF is off. Raise drive to at least '+need+' W and try again.':'RF is off. Check the amplifier.');
- detailText=low?'Highest input was '+atPeak+' W; this band typically needs about '+need+' W for auto-tune to start.':p.detail;
- if(p.phase==='unknown'&&s.autotune_message)detailText+=' Amplifier said: "'+String(s.autotune_message).slice(0,80)+'"'}
+ if(result){const stop=needsStop,low=!!need&&result[1]==='fail'&&atPeak!==null&&atPeak<need;box.dataset.kind=result[1];box.dataset.stop=String(stop);writeText($('atResultTitle'),low?omText('INCREASE INPUT TO {0} W',fmtW(need)):result[0]);tuneAlarm(stop?(result[1]==='success'?880:520):0);writeText($('atResultAction'),stop?'STOP TRANSMITTING NOW':!atAlarmArmed?'Auto-tune session ended.':result[1]==='success'?'RF is off. You can exit auto-tune.':low?omText('RF is off. Raise drive to at least {0} W and try again.',need):'RF is off. Check the amplifier.');
+ detailText=low?omText('Highest input was {0} W; this band typically needs about {1} W for auto-tune to start.',atPeak,need):omText(p.detail);
+ if(p.phase==='unknown'&&s.autotune_message)detailText+=' '+omText('Amplifier said: "{0}"',String(s.autotune_message).slice(0,80))}
  writeText($('atDetail'),detailText);
  for(const [key,id] of [['tune','atTune'],['load','atLoad']]){const v=p.gauges[key],pct=v===null?0:Math.max(0,Math.min(100,v));$(id+'Fill').style.width=pct+'%';writeText($(id+'Val'),v===null?'—':v.toFixed(1));$(id+'Track').setAttribute('aria-valuenow',v===null?'':String(Math.round(pct)));renderMarks($(id+'Ticks'),AT_TICKS)}
- const parts=[];if(p.gauges.inputW!==null)parts.push('Input now '+p.gauges.inputW+' W');if(atPeak!==null)parts.push('Highest '+atPeak+' W');if(atStart!==null)parts.push('Tune began at '+atStart+' W');
+ const parts=[];if(p.gauges.inputW!==null)parts.push(omText('Input now {0} W',p.gauges.inputW));if(atPeak!==null)parts.push(omText('Highest {0} W',atPeak));if(atStart!==null)parts.push(omText('Tune began at {0} W',atStart));
  writeText($('atInput'),parts.join(' · '));
  const hint=$('atHint');hint.hidden=!(need&&p.phase==='waiting');
- if(!hint.hidden){const reached=!p.gauges.lowInput&&p.gauges.inputW!==null&&p.gauges.inputW>=need; /* while the amplifier still asks for more, it decides */hint.dataset.reached=String(reached);writeText(hint,reached?'Input '+fmtW(need)+' W reached':(p.gauges.lowInput||s.transmitting===true)?'Increase input to '+fmtW(need)+' W':'Input '+fmtW(need)+' W to start auto-tune')}
+ if(!hint.hidden){const reached=!p.gauges.lowInput&&p.gauges.inputW!==null&&p.gauges.inputW>=need; /* while the amplifier still asks for more, it decides */hint.dataset.reached=String(reached);writeText(hint,reached?omText('Input {0} W reached',fmtW(need)):(p.gauges.lowInput||s.transmitting===true)?omText('Increase input to {0} W',fmtW(need)):omText('Input {0} W to start auto-tune',fmtW(need)))}
  /* Output (forward) power on the same scale as the main page, so the operator sees RF while tuning. */
  const full=forwardPowerScale(s),fw=typeof s.forward==='number'&&Number.isFinite(s.forward)?s.forward:null;
  $('atOutFill').style.width=(fw===null?0:Math.max(0,Math.min(100,fw/full*100)))+'%';writeText($('atOutVal'),fw===null?'\u2014':Math.round(fw).toLocaleString('en-US')+' W');
@@ -455,7 +511,7 @@ function renderManual(s){
  writeText($('manualOpen'),p.active?'Show Manual Tune window':'Manual tune…');
  writeText($('manualHide'),p.active?'Hide':'Close');
  $('manualOpen').disabled=s.status!=='Operate'; // Match tuning availability to the amplifier operating state.
- $('manualOpen').title=p.reason||'Open manual tuning controls';
+ $('manualOpen').title=omText(p.reason||'Open manual tuning controls');
  writeText($('manualTitle'),p.active?'Manual tuning active':s.manual_phase==='saved'?'Manual tuning saved':s.manual_phase==='exited'?'Manual tuning exited':'Manual tuning');
  const live=s.connection==='Connected'&&!(s.age_seconds>freshSeconds(s));
  writeText($('manualFrequency'),(live&&Number.isFinite(s.frequency_khz)?(s.frequency_khz/1000).toFixed(3):'—')+' MHz');
@@ -485,8 +541,8 @@ for(const [id,name] of [['manualStart','manual-start'],['manualTuneDown','manual
  const allowed=()=>{const p=manualPresentation(lastState);return !p.blocked&&(name==='manual-start'?!p.active&&!p.rf:p.active&&(['manual-save','manual-exit'].includes(name)?!p.rf:true))};
  if(!allowed())return;
  let extra={};if(name==='manual-start'){extra=await adminPasswordArgs();if(extra===null)return;}
- if(name==='manual-save'&&!confirm('Save these manual positions and exit tuning? RF must be off.'))return;
- if(name==='manual-exit'&&!confirm('Exit manual tuning without saving these adjustments? RF must be off.'))return;
+ if(name==='manual-save'&&!confirmTranslated('Save these manual positions and exit tuning? RF must be off.'))return;
+ if(name==='manual-exit'&&!confirmTranslated('Exit manual tuning without saving these adjustments? RF must be off.'))return;
  if(!allowed())return;
  const id=crypto.randomUUID();
  if(name==='manual-save'||name==='manual-exit')manualExitRequestId=id;
@@ -496,7 +552,7 @@ for(const [id,name] of [['manualStart','manual-start'],['manualTuneDown','manual
  finally{pending=false;renderManual(lastState)}
 };
 
-function renderAutotune(s){const p=autotunePresentation(s,pending);dismissConfirmedTuneExit(s,p);renderAutotuneDialog(s,p);$('forgetPw').hidden=!s.admin_password_saved;if(p.phase!==dismissedAutotunePhase)dismissedAutotunePhase=null;const showTune=p.visible&&p.phase!==dismissedAutotunePhase;$('autotuneBanner').hidden=!showTune;$('autotuneDismiss').hidden=!dismissibleAutotunePhases.has(p.phase)||p.phase===dismissedAutotunePhase;$('autotuneBanner').dataset.phase=p.phase;writeText($('autotuneTitle'),p.title);writeText($('autotuneDetail'),p.detail);writeText($('autotunePositions'),p.positions);$('autotunePositions').style.display=p.positions?'':'none';$('autotuneStart').disabled=p.startDisabled;for(const id of ['autotuneExit','autotuneStop']){const el=$(id);if(el){el.disabled=id==='autotuneExit'?p.exitDisabled:p.stopDisabled;el.title=p.reason||''}}$('autotuneStart').title=p.reason||'';{const d=$('autotuneDialog'),show=$('autotuneShow');if(show)show.hidden=!(showTune&&d&&!d.open)}}
+function renderAutotune(s){const p=autotunePresentation(s,pending);dismissConfirmedTuneExit(s,p);renderAutotuneDialog(s,p);$('forgetPw').hidden=!s.admin_password_saved;if(p.phase!==dismissedAutotunePhase)dismissedAutotunePhase=null;const showTune=p.visible&&p.phase!==dismissedAutotunePhase;$('autotuneBanner').hidden=!showTune;$('autotuneDismiss').hidden=!dismissibleAutotunePhases.has(p.phase)||p.phase===dismissedAutotunePhase;$('autotuneBanner').dataset.phase=p.phase;writeText($('autotuneTitle'),p.title);writeText($('autotuneDetail'),p.detail);writeText($('autotunePositions'),p.positions);$('autotunePositions').style.display=p.positions?'':'none';$('autotuneStart').disabled=p.startDisabled;for(const id of ['autotuneExit','autotuneStop']){const el=$(id);if(el){el.disabled=id==='autotuneExit'?p.exitDisabled:p.stopDisabled;el.title=omText(p.reason||'')}}$('autotuneStart').title=omText(p.reason||'');{const d=$('autotuneDialog'),show=$('autotuneShow');if(show)show.hidden=!(showTune&&d&&!d.open)}}
 const tuneNotices={
  auto:{title:'Auto Tune',message:'Set the prescribed tuning power. Key the radio yourself to supply a steady carrier when prompted. Stop RF when tuning finishes or stops.'},
  manual:{title:'Manual Tune',message:'Keep RF off when starting, saving, or exiting manual tuning. You control the drive power and supply RF during adjustments.'}
@@ -546,7 +602,7 @@ function askPassword(){return new Promise(resolve=>{const d=$('pwDialog'),i=$('p
  const finish=v=>{if(done)return;done=true;i.value='';if(d.open)d.close();resolve(v)};
  $('pwOk').onclick=()=>{const v=i.value;if(!/^[\x21-\x3a\x3c-\x7e]{1,10}$/.test(v)){writeText(err,'Enter 1 to 10 characters, without semicolons.');return}finish({password:v,remember:$('pwRemember').checked})};
  $('pwCancel').onclick=()=>finish(null);d.oncancel=()=>finish(null);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('pwOk').click()}};d.showModal();i.focus()})}
-for(const [id,name] of [['autotuneStart','autotune'],['autotuneExit','autotune-exit'],['autotuneStop','autotune-stop'],['atExit','autotune-exit'],['atStop','autotune-stop']])if($(id))$(id).onclick=async()=>{unlockAudio();const p=autotunePresentation(lastState,pending);if(name==='autotune'?p.startDisabled:name==='autotune-stop'?p.stopDisabled:p.exitDisabled)return;if(name==='autotune-exit'&&lastState.autotune_phase==='aborted'&&!confirm(lastState.autotune_abort_origin==='stop'?'Exit the stopped tune? The amplifier may save its current settings. Successful tuning has not been confirmed.':'Exit the interrupted tune? The amplifier will restore default settings. This does not save a successful tune.'))return;if(name==='autotune'&&(!await showTuneNotice('auto')||autotunePresentation(lastState,pending).startDisabled))return;let extra={};if(name==='autotune'&&lastState.model_profile?.tune_password===true){extra=await adminPasswordArgs();if(extra===null)return}const latest=autotunePresentation(lastState,pending);if(name==='autotune'?latest.startDisabled:name==='autotune-stop'?latest.stopDisabled:latest.exitDisabled)return;if(name==='autotune-exit')atExitRequested=true;pending=true;renderAutotune(lastState);try{await action('/control/'+name,{id:crypto.randomUUID(),...extra});}catch(e){if(name==='autotune-exit')atExitRequested=false;localFeedback=e.message;writeText($('commandMessage'),e.message);}finally{pending=false;renderAutotune(lastState);}};
+for(const [id,name] of [['autotuneStart','autotune'],['autotuneExit','autotune-exit'],['autotuneStop','autotune-stop'],['atExit','autotune-exit'],['atStop','autotune-stop']])if($(id))$(id).onclick=async()=>{unlockAudio();const p=autotunePresentation(lastState,pending);if(name==='autotune'?p.startDisabled:name==='autotune-stop'?p.stopDisabled:p.exitDisabled)return;if(name==='autotune-exit'&&lastState.autotune_phase==='aborted'&&!confirmTranslated(lastState.autotune_abort_origin==='stop'?'Exit the stopped tune? The amplifier may save its current settings. Successful tuning has not been confirmed.':'Exit the interrupted tune? The amplifier will restore default settings. This does not save a successful tune.'))return;if(name==='autotune'&&(!await showTuneNotice('auto')||autotunePresentation(lastState,pending).startDisabled))return;let extra={};if(name==='autotune'&&lastState.model_profile?.tune_password===true){extra=await adminPasswordArgs();if(extra===null)return}const latest=autotunePresentation(lastState,pending);if(name==='autotune'?latest.startDisabled:name==='autotune-stop'?latest.stopDisabled:latest.exitDisabled)return;if(name==='autotune-exit')atExitRequested=true;pending=true;renderAutotune(lastState);try{await action('/control/'+name,{id:crypto.randomUUID(),...extra});}catch(e){if(name==='autotune-exit')atExitRequested=false;localFeedback=e.message;writeText($('commandMessage'),e.message);}finally{pending=false;renderAutotune(lastState);}};
 function renderAuxScale(m){$('auxTrack').setAttribute('aria-valuemin',m.min);$('auxTrack').setAttribute('aria-valuemax',m.max);renderMarks($('auxTicks'),m.ticks.map((t,k)=>({position:t.position,label:t.label+(k===m.ticks.length-1?' '+m.unit:'')})))}
 function renderMarks(box,marks){const key=marks.map(t=>t.position.toFixed(2)+t.label).join();if(box.dataset.scale===key)return;box.dataset.scale=key;box.innerHTML=marks.map(t=>'<span style="--tick-position:'+t.position+'%'+(t.position<=0?';--tick-shift:0%':t.position>=100?';--tick-shift:-100%':'')+'">'+String(t.label).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])+'</span>').join('')}
 function renderPowerScale(s){renderMarks($('powerTicks'),forwardPowerMarks(s))}
@@ -555,11 +611,11 @@ function renderTubeLabels(s){const mp=s.model_profile||{},[a,b]=Array.isArray(mp
  $('cell_grid_v').hidden=separate;$('cell_grid_a_v').hidden=!separate;$('cell_grid_b_v').hidden=!separate;
  $('keycell_grid_v').hidden=separate;$('keycell_grid_a_v').hidden=!separate;$('keycell_grid_b_v').hidden=!separate;set2('keylabel_grid_a_v','Ugrid '+a);set2('keylabel_grid_b_v','Ugrid '+b);set2('keylabel_heater_a_v','Uheat '+a);set2('keylabel_heater_b_v','Uheat '+b);
  const set=(id,t)=>{if($(id).textContent!==t)writeText($(id),t)};
- set('label_grid_a_v','Grid '+a+' · Ugrid '+a);set('label_grid_b_v','Grid '+b+' · Ugrid '+b);set('label_heater_a_v','Heater '+a+' · Uheat '+a);set('label_heater_b_v','Heater '+b+' · Uheat '+b)}
+ set('label_grid_a_v',omText('Grid {0} · Ugrid {0}',a));set('label_grid_b_v',omText('Grid {0} · Ugrid {0}',b));set('label_heater_a_v',omText('Heater {0} · Uheat {0}',a));set('label_heater_b_v',omText('Heater {0} · Uheat {0}',b))}
 function renderInfo(s){
  const n=s.model_notice||'';$('modelNotice').hidden=!n;if($('modelNotice').textContent!==n)writeText($('modelNotice'),n);
  const about=aboutAmplifier(s.info),esc=v=>String(v).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
- const html=about.available?about.rows.map(r=>'<div><dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd></div>').join(''):'<div><dt></dt><dd>Available after connecting.</dd></div>';
+ const html=about.available?about.rows.map(r=>'<div><dt>'+esc(omText(r[0]))+'</dt><dd>'+esc(r[1])+'</dd></div>').join(''):'<div><dt></dt><dd>'+esc(omText('Available after connecting.'))+'</dd></div>';
  const box=$('aboutRows');if(box.dataset.shown!==html){box.dataset.shown=html;box.innerHTML=html}
 }
 function renderAlert(s){const a=alertPresentation(s),b=$('alertBanner');b.hidden=!a.visible;if(b.textContent!==a.text)writeText(b,a.text)}
@@ -571,13 +627,13 @@ for(const name of ['toggle','on','off'])$(name).onclick=async()=>{
  if(choice.disabled)return;
  const expectedMode=choice.expectedMode;
  const description={toggle:expectedMode?choice.label:'Toggle Operate / Standby (current mode has not been reported)',on:'Turn the amplifier on',off:'Start amplifier shutdown and cooling'}[name];
- if(name!=='toggle'&&!confirm(description+'?'))return;
+ if(name!=='toggle'&&!confirmTranslated(description+'?'))return;
  localFeedback='';pending=true;for(const n of ['toggle','on','off'])$(n).disabled=true;
  try{await action('/control/'+name,{id:crypto.randomUUID(),expected_mode:expectedMode??null})}catch(e){localFeedback=e.message;writeText($('commandMessage'),e.message)}finally{pending=false}
 };
 const fanRadios=()=>Array.from(document.querySelectorAll?.('input[name=fanMode]')||[]);
 function renderFan(s){const f=amplifierControls(s,pending).fan,b=$('fanOpen');b.hidden=!f.supported;if(b.textContent!==f.label)writeText(b,f.label);
- for(const r of fanRadios()){const current=r.value===f.mode,t=r.nextElementSibling;if(t.dataset.current!==String(current)){t.dataset.current=String(current);writeText(t,{temp:'By temperature',ptt:'On PTT',always:'Always on'}[r.value]+(current?' (Current)':''))}if(!$('fanDialog').open)r.checked=current;r.disabled=f.disabled||pending}
+ for(const r of fanRadios()){const current=r.value===f.mode,t=r.nextElementSibling;if(t.dataset.current!==omLanguage+current){t.dataset.current=omLanguage+current;writeText(t,omText({temp:'By temperature',ptt:'On PTT',always:'Always on'}[r.value])+(current?omText(' (Current)'):''),false)}if(!$('fanDialog').open)r.checked=current;r.disabled=f.disabled||pending}
  const chosen=fanRadios().find(r=>r.checked);$('fanSave').disabled=f.disabled||pending||!chosen||chosen.value===f.mode;if(f.supported&&!f.mode&&s.connection==='Connected')writeText($('fanMessage'),'Waiting for the amplifier to report its fan setting…')}
 $('fanOpen').onclick=()=>{const d=$('fanDialog');writeText($('fanMessage'),'');if(!d.open)d.showModal();renderFan(lastState)};$('fanClose').onclick=()=>$('fanDialog').close();$('fanDialog').addEventListener?.('click',e=>{if(e.target===$('fanDialog'))$('fanDialog').close()});
 for(const r of fanRadios())r.onchange=()=>renderFan(lastState);
@@ -589,7 +645,7 @@ function applyTheme(name,save){const html=document.documentElement;if(!html)retu
  if(save){try{localStorage.setItem('omTheme',name)}catch(e){}try{window.webkit?.messageHandlers?.theme?.postMessage({theme:name})}catch(e){}}}
 try{const saved=document.documentElement?.dataset.theme||'dark';$('theme').value=saved;applyTheme(saved,false);$('theme').onchange=()=>applyTheme($('theme').value,true)}catch(e){}
 function renderLinkToggle(s){const b=$('linkToggle'),connected=s.connection!=='Disconnected'&&!!s.connection,action=connected?'disconnect':'connect',text=connected?'Disconnect':'Connect';if(b.dataset.action!==action)b.dataset.action=action;if(b.textContent!==text)writeText(b,text);b.disabled=s.connection==='Disconnecting'}
-$('linkToggle').onclick=()=>{const connected=$('linkToggle').dataset.action==='disconnect';if(connected&&lastState.transmitting===true&&!confirm('The amplifier is transmitting. Disconnecting closes remote communication but does not turn the amplifier off. Disconnect anyway?'))return;action(connected?'/disconnect':'/connect').catch(e=>{localFeedback=e.message;writeText($('commandMessage'),e.message)})};
+$('linkToggle').onclick=()=>{const connected=$('linkToggle').dataset.action==='disconnect';if(connected&&lastState.transmitting===true&&!confirmTranslated('The amplifier is transmitting. Disconnecting closes remote communication but does not turn the amplifier off. Disconnect anyway?'))return;action(connected?'/disconnect':'/connect').catch(e=>{localFeedback=e.message;writeText($('commandMessage'),e.message)})};
 $('forgetPw').onclick=async()=>{try{await action('/admin-password/forget');writeText($('forgetPw'),'Saved admin password removed')}catch(e){writeText($('forgetPw'),'Could not remove it')}setTimeout(()=>{writeText($('forgetPw'),'Forget saved admin password')},2500)};
 document.addEventListener?.('pointerdown',event=>{const about=$('aboutAmp');if(about.open&&!about.contains(event.target))about.open=false;});
 $('settingsOpen').onclick=()=>{const d=$('settingsDialog');if(!d.open)d.showModal()};$('settingsClose').onclick=()=>$('settingsDialog').close();$('settingsDialog').addEventListener?.('click',e=>{if(e.target===$('settingsDialog'))$('settingsDialog').close()});
@@ -600,8 +656,8 @@ const measurementFields=[['forward', 'W', 0], ['input', 'W', 0], ['reflected', '
 function renderMeasurements(s){
  const finite=v=>typeof v==='number'&&Number.isFinite(v);const text=(id,value)=>{if($(id).textContent!==value)writeText($(id),value)};
  renderTubeLabels(s);
- const meter=auxiliaryMeter(s);text('auxLabel',meter.label);renderAuxScale(meter);text('auxValue',(meter.value===null?'—':meter.value.toLocaleString(undefined,{maximumFractionDigits:0}))+' '+meter.unit);$('auxNeedle').hidden=meter.value===null;$('auxNeedle').style.left=meter.position+'%';$('auxTrack').setAttribute('aria-valuetext',meter.value===null?'Unavailable':meter.value+' '+meter.unit);if(meter.value===null)$('auxTrack').removeAttribute('aria-valuenow');else $('auxTrack').setAttribute('aria-valuenow',Math.max(meter.min,Math.min(meter.max,meter.value)));
- text('antennaName',s.antenna_name||'—');text('frequency',(finite(s.frequency_khz)?(s.frequency_khz/1000).toFixed(3):'—')+' MHz');text('temperature',(finite(s.temperature_c)?s.temperature_c.toFixed(0):'—')+' °C');{const level=temperatureLevel(s.temperature_c),label={cool:'Below 40 °C',warm:'40 °C or above',hot:'60 °C or above'}[level]||'';for(const id of ['temperature','measurement_temperature_c']){const el=$(id);if(el&&el.dataset.level!==level){el.dataset.level=level;el.title=label}}}
+ const meter=auxiliaryMeter(s);text('auxLabel',meter.label);renderAuxScale(meter);text('auxValue',(meter.value===null?'—':meter.value.toLocaleString(undefined,{maximumFractionDigits:0}))+' '+meter.unit);$('auxNeedle').hidden=meter.value===null;$('auxNeedle').style.left=meter.position+'%';$('auxTrack').setAttribute('aria-valuetext',meter.value===null?omText('Unavailable'):meter.value+' '+meter.unit);if(meter.value===null)$('auxTrack').removeAttribute('aria-valuenow');else $('auxTrack').setAttribute('aria-valuenow',Math.max(meter.min,Math.min(meter.max,meter.value)));
+ writeText($('antennaName'),s.antenna_name||'—',false);text('frequency',(finite(s.frequency_khz)?(s.frequency_khz/1000).toFixed(3):'—')+' MHz');text('temperature',(finite(s.temperature_c)?s.temperature_c.toFixed(0):'—')+' °C');{const level=temperatureLevel(s.temperature_c),label={cool:'Below 40 °C',warm:'40 °C or above',hot:'60 °C or above'}[level]||'';for(const id of ['temperature','measurement_temperature_c']){const el=$(id);if(el&&(el.dataset.level!==level||el.title!==omText(label))){el.dataset.level=level;el.title=omText(label)}}}
  for(const [key,unit,digits] of keyFields)text('key_'+key,(finite(s[key])?s[key].toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—')+' '+unit);
  for(const [key,unit,digits] of measurementFields)text("measurement_"+key,(finite(s[key])?s[key].toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—')+' '+unit);
 }
@@ -609,14 +665,14 @@ function renderMeasurements(s){
 function renderSWR(s){const v=swrReadout(s);writeText($('swr'),v.text);$('swr').style.color=v.color;}
 function renderCallsign(callsign){
  const badge=$('stationCall');
- writeText(badge,callsign);
+ writeText(badge,callsign,false);
  badge.hidden=!callsign;
  badge.title=callsign;
 }
-async function refresh(){try{const r=await fetch('/state');if(!r.ok)throw Error('Monitor unavailable');const s=await r.json();lastState=s;renderCallsign(s.settings?.callsign??'');writeText($('modelName'),amplifierHeading(s.model_profile?.name||s.settings?.model));$('modelName').title=$('modelName').textContent;renderSimulation(s);renderInfo(s);renderAlert(s);renderAutotune(s);renderManual(s);renderMeasurements(s);renderFan(s);mode=s.status||'Unknown';const link=renderConnection(s);if(!loadedSettings&&s.settings){loadedSettings=true;for(const k of ['host','port','callsign','model']){const v=s.settings[k]??(k==='model'?'OM-3501A':'');if(k==='model'&&![...$('model').options].some(o=>o.value===v))$('model').add(new Option(v,v));$(k).value=v}$('auto').checked=s.settings.auto_connect;$('shareDXC').checked=s.settings.share_dxc===true}for(const k of ['host','port','model'])$(k).disabled=s.connection!=='Disconnected';const controls=amplifierControls(s,pending);for(const n of ['toggle','on','off']){if($(n).textContent!==controls[n].label)writeText($(n),controls[n].label);$(n).disabled=controls[n].disabled;$(n).title=controls.reason||(n==='on'&&controls[n].disabled?'Amplifier is already on':n==='off'&&controls[n].disabled?'Amplifier is already off':n==='toggle'&&mode==='Off'?'Turn the amplifier on first':controls[n].label)}const notOn=s.connection==='Disconnected'||mode==='Off',idleMessage=notOn?'Connect to PA and Power on amplifier.':'Commands are confirmed by the amplifier.';const showReason=s.connection!=='Disconnected'&&!controls.transmitLock;const feedback=link.error||(showReason?controls.reason:'')||localFeedback||controlFeedback(s)||(controls.transmitLock?'':idleMessage);if($('commandMessage').textContent!==feedback)writeText($('commandMessage'),feedback);renderOperatingState(s);writeText($('connection'),link.label+' · '+link.endpoint+(link.error?' · '+link.error:''));for(const k of ['forward'])writeText($(k),s[k]==null?'—':s[k].toLocaleString());renderSWR(s);renderSecondary(s);renderPowerScale(s);$('bar').style.clipPath=forwardPowerClip(s.forward,forwardPowerScale(s));writeText($('raw'),JSON.stringify(s,null,2));$('connect').disabled=!s.settings?.host||s.connection==='Connected'||s.connection==='Connecting'||s.connection==='Stale'||s.connection==='Waiting for amplifier data'||s.connection==='Disconnecting';renderLinkToggle(s)}catch(e){lastState={...lastState,connection:'Disconnected',settings:lastState.settings,error:'Local amplifier service is unavailable. Reopen the app to reconnect.'};renderAutotune(lastState);renderManual(lastState);renderConnection(lastState);renderMeasurements({});renderSecondary({});writeText($('commandMessage'),lastState.error);for(const n of ['toggle','on','off'])$(n).disabled=true;writeText($('connection'),'Monitor unavailable');for(const k of ['forward','reflected','swr'])writeText($(k),'—');for(const k of ['reflected','swr'])$(k).style.color=mismatchColor({});$('bar').style.clipPath=forwardPowerClip(null);renderOperatingState({connection:'Disconnected'})}finally{setTimeout(refresh,200)}}refresh();
+async function refresh(){try{const r=await fetch('/state');if(!r.ok)throw Error('Monitor unavailable');const s=await r.json();lastState=s;if(s.settings&&!languageControl.disabled){const choice=s.settings.language||'system';languageControl.value=choice;applyLanguage(choice)}renderCallsign(s.settings?.callsign??'');writeText($('modelName'),amplifierHeading(s.model_profile?.name||s.settings?.model));$('modelName').title=$('modelName').textContent;renderSimulation(s);renderInfo(s);renderAlert(s);renderAutotune(s);renderManual(s);renderMeasurements(s);renderFan(s);mode=s.status||'Unknown';const link=renderConnection(s);if(!loadedSettings&&s.settings){loadedSettings=true;for(const k of ['host','port','callsign','model']){const v=s.settings[k]??(k==='model'?'OM-3501A':'');if(k==='model'&&![...$('model').options].some(o=>o.value===v))$('model').add(new Option(v,v));$(k).value=v}$('auto').checked=s.settings.auto_connect;$('shareDXC').checked=s.settings.share_dxc===true}for(const k of ['host','port','model'])$(k).disabled=s.connection!=='Disconnected';const controls=amplifierControls(s,pending);for(const n of ['toggle','on','off']){if($(n).textContent!==controls[n].label)writeText($(n),controls[n].label);$(n).disabled=controls[n].disabled;$(n).title=omText(controls.reason||(n==='on'&&controls[n].disabled?'Amplifier is already on':n==='off'&&controls[n].disabled?'Amplifier is already off':n==='toggle'&&mode==='Off'?'Turn the amplifier on first':controls[n].label))}const notOn=s.connection==='Disconnected'||mode==='Off',idleMessage=notOn?'Connect to PA and Power on amplifier.':'Commands are confirmed by the amplifier.';const showReason=s.connection!=='Disconnected'&&!controls.transmitLock;const feedback=link.error||(showReason?controls.reason:'')||localFeedback||controlFeedback(s)||(controls.transmitLock?'':idleMessage);if($('commandMessage').textContent!==feedback)writeText($('commandMessage'),feedback);renderOperatingState(s);writeText($('connection'),omText(link.label)+' · '+link.endpoint+(link.error?' · '+omText(link.error):''));for(const k of ['forward'])writeText($(k),s[k]==null?'—':s[k].toLocaleString());renderSWR(s);renderSecondary(s);renderPowerScale(s);$('bar').style.clipPath=forwardPowerClip(s.forward,forwardPowerScale(s));writeText($('raw'),JSON.stringify(s,null,2),false);$('connect').disabled=!s.settings?.host||s.connection==='Connected'||s.connection==='Connecting'||s.connection==='Stale'||s.connection==='Waiting for amplifier data'||s.connection==='Disconnecting';renderLinkToggle(s)}catch(e){lastState={...lastState,connection:'Disconnected',settings:lastState.settings,error:'Local amplifier service is unavailable. Reopen the app to reconnect.'};renderAutotune(lastState);renderManual(lastState);renderConnection(lastState);renderMeasurements({});renderSecondary({});writeText($('commandMessage'),lastState.error);for(const n of ['toggle','on','off'])$(n).disabled=true;writeText($('connection'),'Monitor unavailable');for(const k of ['forward','reflected','swr'])writeText($(k),'—');for(const k of ['reflected','swr'])$(k).style.color=mismatchColor({});$('bar').style.clipPath=forwardPowerClip(null);renderOperatingState({connection:'Disconnected'})}finally{setTimeout(refresh,200)}}refresh();
 let compact=window.omPreferences?.compact??(localStorage.getItem('omCompact')==='true');$('onTop').checked=window.omPreferences?.alwaysOnTop??(localStorage.getItem('omOnTop')==='true');
 function display(){document.body.classList.toggle('compact',compact);writeText($('view'),compact?'Full view':'Compact view');const options={compact,alwaysOnTop:$('onTop').checked};window.webkit?.messageHandlers?.displayWindow?.postMessage(options);window.pywebview?.api?.display_window(options).catch(e=>{writeText($('commandMessage'),'Window preference could not be saved: '+e.message)})}
 $('view').onclick=()=>{compact=!compact;localStorage.setItem('omCompact',compact);display()};$('onTop').onchange=()=>{localStorage.setItem('omOnTop',$('onTop').checked);display()};display();
 window.addEventListener?.('pywebviewready',display);
-$('save').onclick=async()=>{const button=$('save');if(button.disabled)return;button.disabled=true;writeText(button,'Saving…');$('settingsSaveStatus').hidden=false;$('settingsSaveStatus').dataset.error='false';writeText($('settingsSaveStatus'),'Saving settings…');try{await action('/settings',{host:$('host').value,port:Number($('port').value),callsign:$('callsign').value,model:$('model').value,auto_connect:$('auto').checked,share_dxc:$('shareDXC').checked});loadedSettings=false;localFeedback='Settings saved';writeText($('commandMessage'),'Settings saved');writeText($('settingsSaveStatus'),'Settings saved.');}catch(e){localFeedback=e.message;writeText($('commandMessage'),e.message);$('settingsSaveStatus').dataset.error='true';writeText($('settingsSaveStatus'),'Settings were not saved: '+e.message);}finally{button.disabled=false;writeText(button,'Save settings');}};
+$('save').onclick=async()=>{const button=$('save');if(button.disabled)return;button.disabled=true;writeText(button,'Saving…');$('settingsSaveStatus').hidden=false;$('settingsSaveStatus').dataset.error='false';writeText($('settingsSaveStatus'),'Saving settings…');try{await action('/settings',{host:$('host').value,port:Number($('port').value),callsign:$('callsign').value,model:$('model').value,auto_connect:$('auto').checked,share_dxc:$('shareDXC').checked});loadedSettings=false;localFeedback='Settings saved';writeText($('commandMessage'),'Settings saved');writeText($('settingsSaveStatus'),'Settings saved.');}catch(e){localFeedback=e.message;writeText($('commandMessage'),e.message);$('settingsSaveStatus').dataset.error='true';writeText($('settingsSaveStatus'),omText('Settings were not saved: {0}',omText(e.message)));}finally{button.disabled=false;writeText(button,'Save settings');}};
 </script></html>
