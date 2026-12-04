@@ -1,3 +1,11 @@
+## OM Power Control 0.1.39 for macOS (build 68)
+
+- Adds German, French, and Slovak in **Settings → Appearance → Language**.
+- Language changes take effect immediately and are saved across restarts. System default follows your language preferences and falls back to English.
+- The main display, settings, tuning screens, and common warnings are translated. Some diagnostic and manufacturer messages can still appear in English.
+
+Apple silicon Macs running macOS 14 or later.
+
 ## OM Power Control 0.1.38 for macOS (build 67)
 
 - OM3501A automatically retries for up to three minutes after a qualifying idle telemetry timeout. This restores monitoring after exiting the amplifier’s front-panel LAN Setup screen.
