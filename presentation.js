@@ -2,10 +2,26 @@
 /* Seconds without data before the link counts as delayed; the model profile may allow longer (profiles.py). */
 function freshSeconds(s){const v=s&&s.model_profile&&s.model_profile.fresh_seconds;return v>0?v:3}
 if(typeof module!=='undefined')module.exports={freshSeconds};
+function om3501aOffIdle(s) {
+ const model=s.model_profile?.name||s.settings?.model;
+ return model==='OM-3501A'&&s.status==='Off'&&s.transmitting===false&&
+  !s.rf_state_unknown&&!s.fault;
+}
+function briefOffGap(s) {
+ return om3501aOffIdle(s)&&s.connection==='Stale'&&s.badge_connection==='Connected';
+}
+function amplifierMeterReadings(s) {
+ // An idle Off amplifier has no RF measurement to display. Keep an actual
+ // fresh positive power reading visible if RF appears at the amp input.
+ if(!om3501aOffIdle(s)||[s.forward,s.reflected,s.input].some(watts=>watts>0))return s;
+ return {...s,forward:null,reflected:null,input:null,swr:null,screen_ma:null,gain_db:null};
+}
+if(typeof module!=='undefined')module.exports.amplifierMeterReadings=amplifierMeterReadings;
 function amplifierPresentation(s) {
  const connection=s.connection||'Disconnected';
  if(connection==='Disconnecting')return {kind:'waiting',title:'Disconnecting',detail:'Closing amplifier communication session'};
  if(connection==='Connecting'||connection==='Waiting for amplifier data')return {kind:'waiting',title:'Connecting',detail:connection==='Connecting'?(s.connect_note||'Opening amplifier connection'):'Waiting for amplifier response'};
+ if(briefOffGap(s))return {kind:'off',title:'Amplifier off',detail:'Network listener connected'};
  if(connection==='Stale')return {kind:'stale',title:'Readings delayed',detail:'RF readings unavailable · last reported station readings may still be shown · controls paused'};
  if(connection!=='Connected')return {kind:'offline',title:'Disconnected',detail:'Amplifier state unavailable'};
  const mode=s.status||'Unknown';
@@ -89,6 +105,15 @@ function amplifierControls(s,localPending=false){
 }
 if(typeof module!=='undefined')module.exports.amplifierControls=amplifierControls;
 
+function steadyPowerOnStyle(s,localPending){
+ if(!om3501aOffIdle(s))return false;
+ // Check the remaining interlocks for styling only. The real button and
+ // command handler always use amplifierControls with unmodified telemetry.
+ const displayState=briefOffGap(s)?{...s,connection:'Connected',age_seconds:0}:s;
+ return !amplifierControls(displayState,localPending).on.disabled;
+}
+if(typeof module!=='undefined')module.exports.steadyPowerOnStyle=steadyPowerOnStyle;
+
 function amplifierConnection(s){
  if(s.simulated)return {endpoint:'Offline simulator',kind:'simulation',badge:'SIMULATION',label:'Offline simulation',detail:'Synthetic readings only; no amplifier connection',error:''};
  const endpoint=s.settings?String(s.settings.host)+':'+String(s.settings.port):'';
@@ -171,7 +196,8 @@ function secondaryMeter(s,key='reflected'){
  const base=SECONDARY_PROFILES[key],v=s[key];
  const limit={reflected:s.model_profile?.reflected_max_w,input:s.model_profile?.input_max_w}[key];
  const p=Number.isFinite(limit)&&limit>0?{...base,max:limit}:base;
- const valid=s.connection==='Connected'&&!(s.age_seconds>freshSeconds(s))&&typeof v==='number'&&Number.isFinite(v);
+ const linkFresh=s.connection==='Connected'&&!(s.age_seconds>freshSeconds(s));
+ const valid=(linkFresh||key==='plate_a'&&briefOffGap(s))&&typeof v==='number'&&Number.isFinite(v);
  const value=valid?v:null,position=value===null?0:100*Math.max(0,Math.min(p.max,value))/p.max;
  const list={reflected:s.model_profile?.reflected_ticks_w,input:s.model_profile?.input_ticks_w}[key],custom=Array.isArray(list)&&list.length>1;
  const ticks=custom?list:[0,p.max/2,p.max];

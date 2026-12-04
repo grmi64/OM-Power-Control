@@ -15,6 +15,19 @@ FAULT_TITLES={'hv_fault':'High-voltage fault','hard_fault':'Hard fault'}
 IDENTIFY_SECONDS=5
 EXTRA_FIELDS=(*SLOW_FIELDS,'screen_ma','frequency_khz')
 HELD_FIELDS=(*SLOW_FIELDS,'frequency_khz')
+ANTENNA_PAIR_WAIT_SECONDS=3
+
+def off_band_readings(state,field_times,poll,now):
+ frequency,antenna,number=(state.get(key) for key in ('frequency_khz','antenna_name','antenna_number'))
+ if poll is None:return frequency,antenna,number
+ started,previous=poll
+ frequency_updated=field_times.get('frequency_khz',-1)>started
+ antenna_updated=field_times.get('antenna_name',-1)>started
+ if frequency_updated and antenna_updated:return frequency,antenna,number
+ if not frequency_updated or now-started<ANTENNA_PAIR_WAIT_SECONDS:return previous
+ # Frequency is still useful if the status reply is missing. Don't pair a
+ # changed frequency with an antenna from before the poll.
+ return (frequency,None,None) if frequency!=previous[0] else previous
 from controls import Controls,blocked,BASIC_ACTIONS,MANUAL_ACTIONS
 import settings,admin_password
 from profiles import profile as model_profile,resolve as resolve_profile
@@ -91,6 +104,7 @@ class Monitor:
  def snapshot(self):
   with self.lock:s={**self.state,'simulated':self.simulate,'read_only':self.read_only,'mode_test':self.mode_test,'mode_test_sent':self.mode_test_sent,'power_test':self.power_test,'power_test_sent':self.power_test_sent,'readiness_test':self.readiness_test,'readiness_test_sent':self.readiness_test_sent,'control':self.controls.view(),'settings':dict(self.settings),'connection_history':list(self.connection_history),'command_history':list(self.command_history)}
   field_times=s.pop('_field_times',{})
+  band_poll=s.pop('_band_poll',None)
   now=time.monotonic();age=now-s.pop('_received',now)
   s['age_seconds']=round(age,1)
   s['manual_tuning']=self.control_state()['manual_tuning']
@@ -134,7 +148,12 @@ class Monitor:
     continue
    limit=12 if key=='frequency_khz' else 3
    if s['connection']!='Connected' or received is None or now-received>limit:s[key]=None
-  if s['connection']!='Connected':
+  off_model=profile.get('name')=='OM-3501A' and s.get('status')=='Off'
+  if off_model and slow_link and band_poll is not None and s.get('frequency_khz') is not None:
+   s['frequency_khz'],s['antenna_name'],s['antenna_number']=off_band_readings(s,field_times,band_poll,now)
+  # Keep the last reported name through the same short gap as the link badge.
+  off_antenna_hold=off_model and s.get('badge_connection')=='Connected'
+  if s['connection']!='Connected' and not off_antenna_hold:
    antenna_received=field_times.get('antenna_name')
    if not slow_link or slow_reading_seconds is None or antenna_received is None or now-antenna_received>slow_reading_seconds:
     s['antenna_name']=None
@@ -312,7 +331,7 @@ class Monitor:
     # The data timeout starts when session setup completes, not before TCP/setup.
     received=time.monotonic()
     sock.sendall(b'?');sock.sendall(b'1')   # 1: one INFO request (model, firmware, hours) per connection
-    fan_queried=False;next_exit_status=0;next_poll=0;next_frequency=0;next_status=time.monotonic()+2
+    fan_queried=False;next_exit_status=0;next_poll=0;next_frequency=0;next_status=time.monotonic()+2;band_poll=None
     with self.lock:self.state={'connection':'Waiting for amplifier data','_received':received};self.identify_until=received+IDENTIFY_SECONDS
     while not self.stop.is_set():
      now=time.monotonic()
@@ -353,6 +372,13 @@ class Monitor:
       if resolve_profile(self.settings.get('model'),dec.state.get('info'))[0].get('fan_control') is True:sock.sendall(b'2')
      with self.lock:waiting=self.controls.pending is not None
      if now>=next_frequency and not command and not waiting and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
+      # The startup status can outlive a band change while high power is off.
+      # Refresh the antenna with the existing frequency poll, once it has a reading.
+      if (dec.state.get('status')=='Off' and dec.state.get('transmitting') is False
+          and dec.state.get('frequency_khz') is not None
+          and resolve_profile(self.settings.get('model'),dec.state.get('info'))[0].get('name')=='OM-3501A'):
+       band_poll=(now,off_band_readings(dec.state,field_times,band_poll,now))
+       sock.sendall(b'?')
       sock.sendall(b'F');next_frequency=now+5
      try:data=sock.recv(8192)
      except socket.timeout:
@@ -361,6 +387,7 @@ class Monitor:
      if not data:raise ConnectionError('Amplifier closed the connection')
      revision=dec.measurement_revision;field_revisions=dict(dec.field_revisions)
      updates=dec.feed(data)
+     if dec.state.get('status')!='Off':band_poll=None
      self.trace_decoded(dec)
      session_replies=[token for token in dec.tokens if token in ('CON','COFF')]
      if session_replies:
@@ -378,7 +405,7 @@ class Monitor:
        previous=self.controls.pending;self.observe_controls(dec.tokens)
        if self.controls.rejected_stored:self.controls.rejected_stored=False;admin_password.forget()   # a wrong stored password must not be sent again
        if previous and self.controls.pending is None:self.trace_command('uncertain' if self.controls.uncertain else 'confirmed',previous,self.controls.message)
-       self.state={**updates[-1],'connection':'Connected','_received':received,'_measurement':measurement,'_field_times':dict(field_times)}
+       self.state={**updates[-1],'connection':'Connected','_received':received,'_measurement':measurement,'_field_times':dict(field_times),'_band_poll':band_poll}
   except Exception as e:
    if recovery_until is not None and first_telemetry is None and not self.stop.is_set() and retryable_connect_error(e):
     self.record_connection('Telemetry reconnect attempt failed ('+str(e)+')')
