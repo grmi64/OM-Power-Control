@@ -28,7 +28,7 @@ def off_band_readings(state,field_times,poll,now):
  # Frequency is still useful if the status reply is missing. Don't pair a
  # changed frequency with an antenna from before the poll.
  return (frequency,None,None) if frequency!=previous[0] else previous
-from controls import Controls,blocked,BASIC_ACTIONS,MANUAL_ACTIONS
+from controls import Controls,blocked,BASIC_ACTIONS,MANUAL_ACTIONS,ANTENNA_ACTIONS,antenna_choices
 import settings,admin_password
 from profiles import profile as model_profile,resolve as resolve_profile
 from collections import deque
@@ -103,6 +103,9 @@ class Monitor:
    self.simulator=simulator_for(self.settings.get('model'));self.settings.update(host='simulation',auto_connect=False,share_dxc=False)
  def snapshot(self):
   with self.lock:s={**self.state,'simulated':self.simulate,'read_only':self.read_only,'mode_test':self.mode_test,'mode_test_sent':self.mode_test_sent,'power_test':self.power_test,'power_test_sent':self.power_test_sent,'readiness_test':self.readiness_test,'readiness_test_sent':self.readiness_test_sent,'control':self.controls.view(),'settings':dict(self.settings),'connection_history':list(self.connection_history),'command_history':list(self.command_history)}
+  if not any((self.read_only,self.mode_test,self.power_test,self.readiness_test,self.tune_test)):
+   s['antenna_selector']=antenna_choices(s,time.monotonic())
+  s.pop('antenna_settings',None);s.pop('antenna_idle_port',None)
   field_times=s.pop('_field_times',{})
   band_poll=s.pop('_band_poll',None)
   now=time.monotonic();age=now-s.pop('_received',now)
@@ -207,11 +210,13 @@ class Monitor:
   with self.lock:self.settings=settings.save({**self.settings,**value})
  def trace_command(self,phase,pending,message=''):
   if pending:self.command_history.append({'time':round(time.time(),3),'phase':phase,'source':pending.get('source','standalone'),'action':pending.get('action'),'id':pending.get('id'),'message':message[:300]})
- def command(self,action,key,expected_mode=None,source='standalone',password=None,use_saved=False,remember=False):
+ def command(self,action,key,expected_mode=None,source='standalone',password=None,use_saved=False,remember=False,antenna_context=None):
   with self.lock:
    pending={'action':str(action)[:20],'id':str(key)[:100],'source':'DXC' if source=='DXC' else 'standalone'}
    try:
     if self.read_only:raise ValueError('Read-only telemetry: operating and tuning commands are blocked')
+    if action in ANTENNA_ACTIONS and any((self.mode_test,self.power_test,self.readiness_test,self.tune_test)):
+     raise ValueError('Antenna selection is unavailable in the restricted test session')
     if action in MANUAL_ACTIONS and source!='standalone':raise ValueError('Manual tuning is available only in the standalone app')
     if self.tune_test:
      from session_protocol import TuneTestSocket
@@ -249,7 +254,7 @@ class Monitor:
      password=admin_password.read()
      if password is None:raise ValueError('No admin password is saved; enter it')
     if needs_password and not password and key not in self.controls.seen:raise ValueError('Enter the admin password to unlock tuning')
-    self.controls.request(action,key,self.control_state(),expected_mode,password if needs_password else None,stored=from_saved)
+    self.controls.request(action,key,self.control_state(),expected_mode,password if needs_password else None,stored=from_saved,antenna_context=antenna_context)
     if needs_password and password and remember and not use_saved and not duplicate:
      self.controls.pending['remember_password']=password
    except ValueError as exc:self.trace_command('rejected',pending,str(exc));raise
@@ -331,7 +336,7 @@ class Monitor:
     # The data timeout starts when session setup completes, not before TCP/setup.
     received=time.monotonic()
     sock.sendall(b'?');sock.sendall(b'1')   # 1: one INFO request (model, firmware, hours) per connection
-    fan_queried=False;next_exit_status=0;next_poll=0;next_frequency=0;next_status=time.monotonic()+2;band_poll=None
+    fan_queried=False;next_antenna_settings=0;next_exit_status=0;next_poll=0;next_frequency=0;next_status=time.monotonic()+2;band_poll=None
     with self.lock:self.state={'connection':'Waiting for amplifier data','_received':received};self.identify_until=received+IDENTIFY_SECONDS
     while not self.stop.is_set():
      now=time.monotonic()
@@ -365,12 +370,18 @@ class Monitor:
       sock.sendall(b'#');next_poll=now+1
      with self.lock:asking=not command and self.controls.wants_status()
      if asking and now>=next_exit_status and not dec.state.get('transmitting'):
-      sock.sendall(b'?');next_exit_status=now+1.5   # confirm the amplifier has left tuning mode
+      sock.sendall(b'?');next_exit_status=now+1.5
+      with self.lock:self.controls.status_requested()
      if not fan_queried and not command and not (self.read_only or self.mode_test or self.power_test or self.readiness_test or self.tune_test) and dec.state.get('info') and not dec.state.get('transmitting'):
       # 2: one read of the auxiliary fan mode per connection, once INFO shows the model has that command.
       fan_queried=True
       if resolve_profile(self.settings.get('model'),dec.state.get('info'))[0].get('fan_control') is True:sock.sendall(b'2')
      with self.lock:waiting=self.controls.pending is not None
+     if now>=next_antenna_settings and not waiting and not command and not any((self.read_only,self.mode_test,self.power_test,self.readiness_test,self.tune_test)):
+      info=dec.state.get('info') or {}
+      if (info.get('model','').replace('-','').upper()=='OM3501A' and info.get('firmware') in ('03.42','3.42')
+          and dec.state.get('transmitting') is False and not dec.state.get('tune_mode')):
+       sock.sendall(b'$');next_antenna_settings=now+30
      if now>=next_frequency and not command and not waiting and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
       # The startup status can outlive a band change while high power is off.
       # Refresh the antenna with the existing frequency poll, once it has a reading.
@@ -496,7 +507,9 @@ class Handler(BaseHTTPRequestHandler):
     size=int(self.headers.get('Content-Length','0'))
     if size>1024:raise ValueError('Request too large')
     value=json.loads(payload)
-    self.server.monitor.command(self.path.rsplit('/',1)[-1],value.get('id'),value.get('expected_mode'),password=value.get('password'),use_saved=value.get('use_saved') is True,remember=value.get('remember') is True)
+    requested=self.path.rsplit('/',1)[-1]
+    options={'antenna_context':value.get('antenna_context')} if requested in ANTENNA_ACTIONS else {}
+    self.server.monitor.command(requested,value.get('id'),value.get('expected_mode'),password=value.get('password'),use_saved=value.get('use_saved') is True,remember=value.get('remember') is True,**options)
    except (ValueError,TypeError,AttributeError) as e:
     self.send(409,json.dumps({'error':str(e)}).encode());return
   else:self.send(404,b'{}');return
