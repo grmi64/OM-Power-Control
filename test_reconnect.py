@@ -54,7 +54,8 @@ class TelemetryRecoveryTests(unittest.TestCase):
   failures=[OSError(errno.ETIMEDOUT,'TCP timeout'),TimeoutError('No connection acknowledgement')]
   monitor,attempts,sent=self.run_timeout(b'STBY;PTTOFF;',failures)
   self.assertEqual(attempts,4)
-  self.assertTrue(set(sent)<={b'?',b'#',b'F',b'1',b'2'})
+  # Firmware 3.42 can also read the antenna assignments on reconnect.
+  self.assertTrue(set(sent)<={b'?',b'#',b'F',b'1',b'2',b'$'})
   self.assertEqual(monitor.snapshot()['status'],'Standby')
   events=[item['event'] for item in monitor.snapshot()['connection_history']]
   self.assertEqual(sum('idle telemetry reconnect' in event for event in events),1)
