@@ -21,7 +21,7 @@ def start(monitor,port=PORT):
    live=s.get('connection')=='Connected' and s.get('age_seconds',999)<=3
    state='live' if live else 'stale' if s.get('connection')=='Stale' else 'disconnected'
    # No station address, callsign, raw packets or connection history leave the app.
-   names=('antenna_name','antenna_number','connection','status','age_seconds','forward','reflected','swr','input','plate_a','gain_db','screen_ma','frequency_khz','temperature_c','transmitting','countdown','control')
+   names=('antenna_name','antenna_number','antenna_selector','connection','status','age_seconds','forward','reflected','swr','input','plate_a','gain_db','screen_ma','frequency_khz','temperature_c','transmitting','countdown','control')
    om={k:s.get(k) for k in names}
    # Serious amplifier fault (HF/HVF) or None. While set, OM Power Control refuses every shared control,
    # so DX Caliber should show the message and disable its controls; status may still read Operate/Standby.
@@ -35,8 +35,10 @@ def start(monitor,port=PORT):
     size=int(self.headers.get('Content-Length','0'))
     if not 0<size<=1024:raise ValueError('Invalid control request size.')
     value=json.loads(self.rfile.read(size))
-    if not isinstance(value,dict) or value.get('action') not in ('toggle','on','off'):raise ValueError('Choose an amplifier control.')
-    monitor.command(value['action'],value.get('id'),value.get('expected_mode'),source='DXC')
+    if not isinstance(value,dict) or value.get('action') not in ('toggle','on','off','antenna-next','antenna-previous'):raise ValueError('Choose an amplifier control.')
+    requested=value['action']
+    options={'antenna_context':value.get('antenna_context')} if requested in ('antenna-next','antenna-previous') else {}
+    monitor.command(requested,value.get('id'),value.get('expected_mode'),source='DXC',**options)
    except (ValueError,TypeError,AttributeError) as exc:self.reply(409,{'error':str(exc)});return
    self.reply(200,{'queued':True})
  server=Server(('127.0.0.1',port),Handler)

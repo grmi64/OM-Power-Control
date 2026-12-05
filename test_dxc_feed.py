@@ -58,3 +58,18 @@ class FeedTests(unittest.TestCase):
   self.assertIsNone(self.m.controls.pending)
   self.m.settings['share_dxc']=False
   with self.assertRaises(urllib.error.HTTPError):self.post(token,value)
+ def test_shared_antenna_step_uses_the_same_guarded_queue(self):
+  from test_controls import AntennaTests
+  self.enable()
+  self.m.state=AntennaTests().state()
+  data=json.load(self.get())
+  token=data['control_token']
+  self.assertEqual(data['om']['antenna_selector'],{'band':4,'port':2,'ready':True,'previous':False,'next':True})
+  self.assertNotIn('antenna_settings',data['om'])
+  value={'action':'antenna-next','id':'antenna-request-123','antenna_context':{'band':4,'port':2}}
+  with self.assertRaises(urllib.error.HTTPError):
+   self.post(token,{**value,'antenna_context':{'band':4,'port':3}})
+  self.assertIsNone(self.m.controls.pending)
+  self.post(token,value).close()
+  self.assertEqual(self.m.controls.take(self.m.control_state()),b'A')
+  self.assertIsNone(self.m.controls.take(self.m.control_state()))

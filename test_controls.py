@@ -128,3 +128,82 @@ class StopExitsTuningTests(unittest.TestCase):
  def test_manual_exit_confirmed_by_the_tuning_flag(self):
   c=Controls();s=self.state(autotune_phase='aborted',autotune_abort_origin='stop',transmitting=False);c.request('autotune-exit','request-123',s);self.assertEqual(c.take(s),b'*')
   c.observe(['PTTOFF']);self.assertIsNotNone(c.pending);c.observe(['ST0110- NO ANTENNA SWITCH']);self.assertIsNone(c.pending);self.assertFalse(c.uncertain)
+
+
+class AntennaTests(unittest.TestCase):
+ def wire(self):
+  antennas=['HEXBEAM','DOUBLET','30M VERT']+['Unused']*7
+  config=','.join(antennas+list(map(str,[2,2,1023,2,6,1,1,1,1,1023,1]))+['1'])
+  return ('INFO:2401,224 66,0,03.42,355,OM3501A;FR10131;ST2000- DOUBLET;'+config+';').encode()
+
+ def state(self):
+  from decoder import Decoder
+  decoder=Decoder();wire=self.wire()
+  decoder.feed(wire[:83])
+  decoder.feed(wire[83:])
+  now=time.monotonic()
+  return {**decoder.state,'connection':'Connected','_received':now,
+          '_field_times':dict.fromkeys(decoder.field_revisions,now)}
+
+ def test_steps_need_ack_and_status(self):
+  for action,wire,start,target,name in (('antenna-next',b'A',2,3,'30M VERT'),
+                                        ('antenna-previous',b'B',3,2,'DOUBLET')):
+   state={**self.state(),'antenna_idle_port':start}
+   controls=Controls()
+   context={'band':4,'port':start}
+   controls.request(action,'request-123',state,antenna_context=context)
+   self.assertEqual(controls.take(state),wire)
+   self.assertIsNone(controls.take(state))
+   controls.observe([f'ST{target}000- {name}'])
+   self.assertIsNotNone(controls.pending)
+   controls.observe([f'AN{target} {name}'])
+   self.assertIsNotNone(controls.pending)
+   controls.observe([f'ST{target}000- {name}'])
+   self.assertIsNone(controls.pending)
+   self.assertIn(name,controls.message)
+
+ def test_boundary_and_confirmed_no_change(self):
+  state=self.state()
+  controls=Controls()
+  with self.assertRaisesRegex(ValueError,'No further enabled antenna'):
+   controls.request('antenna-previous','request-123',state,antenna_context={'band':4,'port':2})
+  self.assertIsNone(controls.take(state))
+  controls.request('antenna-next','request-124',state,antenna_context={'band':4,'port':2})
+  self.assertEqual(controls.take(state),b'A')
+  controls.observe(['ST2000- DOUBLET'])
+  self.assertIsNotNone(controls.pending)
+  controls.status_requested()
+  controls.observe(['ST2001- DOUBLET'])
+  self.assertIsNotNone(controls.pending)
+  controls.observe(['ST2000- DOUBLET'])
+  self.assertIsNone(controls.pending)
+  self.assertFalse(controls.uncertain)
+  self.assertIn('kept the current antenna',controls.message)
+
+ def test_band_or_ptt_change_blocks_command(self):
+  state=self.state()
+  for changed in ({'frequency_khz':3573},{'transmitting':True},{'antenna_idle_port':3}):
+   controls=Controls()
+   controls.request('antenna-next','request-123',state,antenna_context={'band':4,'port':2})
+   self.assertIsNone(controls.take({**state,**changed}))
+   self.assertIsNone(controls.pending)
+
+ def test_monitor_routes_one_step_and_confirms_with_status(self):
+  from live import Monitor
+  from test_info import Amplifier
+  monitor=Monitor(allow_hardware=True)
+  monitor.settings.update(host='192.0.2.1',model='OM-3501A')
+  def queue():
+   self.assertTrue(monitor.snapshot()['antenna_selector']['ready'])
+   self.assertIn(b'$',amp.sent)
+   monitor.command('antenna-next','request-123',source='DXC',antenna_context={'band':4,'port':2})
+   return b'TE52;'
+  def ack():
+   self.assertEqual(amp.sent.count(b'A'),1)
+   return b'AN3 30M VERT;'
+  amp=Amplifier(monitor,[self.wire(),queue,ack,b'ST3000- 30M VERT;'])
+  with patch('live.socket.create_connection',return_value=amp):
+   monitor.run()
+  self.assertEqual(amp.sent.count(b'A'),1)
+  self.assertIn('30M VERT',monitor.controls.message)
+  self.assertFalse(monitor.controls.uncertain)

@@ -70,6 +70,14 @@ class Decoder:
                     break
                 token=self.buffer[:end].decode('ascii');self.buffer=self.buffer[end+1:]
                 self.tokens.append(token)
+                if token.count(',')==21:
+                    values=token.split(',')
+                    nums=values[10:]
+                    if all(re.fullmatch(r'[0-9]{1,5}',value) for value in nums):
+                        masks=list(map(int,nums[:11]))
+                        if all(mask<=1023 for mask in masks):
+                            self.state['antenna_settings']={'names':values[:10],'masks':masks,'enabled':int(nums[11])&3==1}
+                            self.mark('antenna_settings')
                 if token.startswith('ST') and token!='STBY':self.state['startup_status_reply']=token
                 # ST0111 (PTT keyed) was seen on a real OM-4001A during transmit; it is still Operate.
                 # STxabcd: x is the antenna [0-9, A, F] (0: no antenna switch), a/b/c are PA on, operate and PTT.
@@ -90,6 +98,9 @@ class Decoder:
                     code,name=status_match.groups()
                     self.state['antenna_name']=name.strip()[:80];self.mark('antenna_name')
                     tail=code[1:]
+                    valid=code[0] in '123456789A' and tail in ('000','100','110') and tune_flag.group(1)=='-'
+                    self.state['antenna_idle_port']=int(code[0],16) if valid else None
+                    self.mark('antenna_status')
                     self.state['antenna_number']={'A':10}.get(code[0],int(code[0]) if code[0] in '123456789' else None) if tail in ('100','110') else None
                     # ST1000 was observed with the TCP interface alive and the
                     # operator confirming the PA was off (firmware 3.21); the protocol

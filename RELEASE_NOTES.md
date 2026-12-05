@@ -1,3 +1,9 @@
+## OM Power Control 0.1.41 for macOS (build 77)
+
+- Added Previous antenna and Next antenna controls for OM-3501A firmware 3.42. The selector shows the confirmed antenna and disables directions without an eligible port on the current band.
+- Antenna changes require fresh amplifier data and RF off. Each change is checked against amplifier readback.
+- Compatible DX Caliber DEV builds can use the same controls through local OM Power Control sharing.
+
 ## OM Power Control 0.1.40 for macOS (build 74)
 
 - With OM3501A high power off, brief telemetry gaps keep the amplifier status, antenna name, slow readings, and Power on button visually steady.
