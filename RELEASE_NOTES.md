@@ -1,3 +1,10 @@
+## OM Power Control 0.1.42 for macOS (build 80)
+
+- Added optional automatic CAT recovery for OM2501A, OM3501A and OM4001A amplifiers with a compatible radio on the local network. The setting defaults to off and remembers your choice.
+- Recovery requires an active CAT profile, five seconds of stable disagreement of at least 1 kHz, the radio receiving and the amplifier idle in Off or Standby. It skips disabled CAT and checks the restored profile and frequency.
+- See Settings and connection history for results. If recovery is unconfirmed, verify the amplifier and antenna before transmitting.
+- The reset sequence was verified on OM3501A firmware 3.42. OM2501A and OM4001A coverage is simulated.
+
 ## OM Power Control 0.1.41 for macOS (build 77)
 
 - Added Previous antenna and Next antenna controls for OM-3501A firmware 3.42. The selector shows the confirmed antenna and disables directions without an eligible port on the current band.

@@ -14,7 +14,7 @@ checkout still require macOS build and reconnect validation.
 
 An independent, open-source macOS controller for the OM Power OM-3501A amplifier over its Ethernet interface. It is not an official OM Power product and is not affiliated with or endorsed by the manufacturer.
 
-The Mac build supports OM3501A operating controls and OM4001A controls/auto-tune based on operator-reported firmware 3.42 testing. Validation is model/firmware specific; remaining hardware checks are listed in [TESTING-OM4001A.md](TESTING-OM4001A.md). OM2501A is monitoring only.
+The Mac build supports OM3501A operating controls and OM4001A controls/auto-tune based on operator-reported firmware 3.42 testing. Validation is model/firmware specific; remaining hardware checks are listed in [TESTING-OM4001A.md](TESTING-OM4001A.md). OM2501A supports optional CAT recovery while basic operating controls and auto-tune remain disabled.
 
 ## Manual tuning
 
@@ -27,7 +27,7 @@ Manual tuning is available with reported OM3501A, OM2501A and OM4001A firmware 3
 - Expandable measurements: input power, plate current/voltage, screen current/voltage, grid voltage, heater voltages, mains voltage, temperature and calculated gain. Unavailable or stale telemetry is shown as a dash.
 - Fixed reflected- and input-power meters. The saved DX Caliber shared-measurement preference is preserved when unrelated settings are edited.
 - SWR and reflected readings share a blended green/amber/red mismatch color; idle or unavailable readings are neutral.
-- Editable amplifier model label. OM-3501A is tested. OM-4001A has operator-reported monitoring and basic controls (Operate/Standby and power on/off, using the manufacturer's documented commands) and auto-tune, enabled from operator-reported hardware testing (the amplifier's admin password is required; see TESTING-OM4001A.md): it uses the vendor client's meter ranges (5000 W forward, 250 W reflected, 100 W input, ±80 mA screen current) and its scale marks and tube naming follow the vendor client (grid and heater voltages shown separately as f and b). OM2501A has a 2500 W monitoring-only profile. Unknown model names use the 3500 W scale and remain monitoring only. The model label selects display scale and control gating (see profiles.py); it does not select a different protocol.
+- Editable amplifier model label. OM-3501A is tested. OM-4001A has operator-reported monitoring and basic controls (Operate/Standby and power on/off, using the manufacturer's documented commands) and auto-tune, enabled from operator-reported hardware testing (the amplifier's admin password is required; see TESTING-OM4001A.md): it uses the vendor client's meter ranges (5000 W forward, 250 W reflected, 100 W input, ±80 mA screen current) and its scale marks and tube naming follow the vendor client (grid and heater voltages shown separately as f and b). OM2501A has a 2500 W meter scale and separate CAT recovery support. Unknown model names use the 3500 W scale and remain monitoring only. The model label selects display scale and control gating (see profiles.py); it does not select a different protocol.
 - Operate/Standby, normal shutdown/cooling, and power-on/warm-up.
 - Automatic tuning with amplifier-confirmed readiness, live measurements, successful completion/automatic saving, Exit and Stop. The operator sets drive power and supplies/stops RF; the app never keys or adjusts the radio.
 - Separate results for RF-interrupted/default-settings recovery and settings saved after Stop. Unexpected replies, delayed status and unconfirmed commands never count as successful tuning.
@@ -98,3 +98,27 @@ Exit works while waiting. Stop can interrupt an active tune, but the operator mu
 An unanswered Exit was observed in the Windows client during one Stop test. The Mac app sends a command once, reports uncertainty on timeout, and does not retry automatically. Unknown replies and delayed communication require operator review; do not assume tuning succeeded.
 
 Live checks covered successful tuning and saving, waiting-state Exit, RF-release abort/default restoration, and Stop/Exit/user-settings acknowledgment on one OM-3501A. Other failure conditions have not been deliberately induced. Local packet captures are optional tests and are not distributed.
+
+
+### Optional automatic CAT recovery
+
+In Settings, select **Automatically recover CAT when frequencies disagree**, enter
+the K4's private LAN IPv4 address and click **Save settings**. The default is off.
+The app remembers the choice independently of DX Caliber sharing. The K4 must
+accept local CAT queries on TCP port 9200. Split uses VFO B.
+
+The OM2501A, OM3501A and OM4001A must identify themselves over LAN. The
+firmware history lists temporary NO-CAT and restore from 2.25. The full revision
+4 protocol covers 3.16 and later. Recovery requires firmware 2.25 or later
+and an active CAT profile reported by name or number. Permanent NO-CAT
+mode and ambiguous replies prevent the reset. The reset sequence was verified on OM3501A firmware 3.42.
+OM2501A and OM4001A have simulated coverage only.
+
+The app checks for a stable difference
+of at least 1 kHz for five seconds. It requires fresh idle status, Off or Standby,
+and a radio in receive. The amplifier worker temporarily selects NO-CAT,
+restores the existing profile and checks that the same profile and the
+expected frequency return. It records
+the outcome in connection history and shows feedback in Settings. One attempt
+per continuous mismatch is allowed, with at least 60 seconds between attempts.
+If recovery is unconfirmed, verify the amplifier and antenna before transmitting.

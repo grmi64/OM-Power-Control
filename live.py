@@ -1,8 +1,9 @@
-"""Local monitoring prototype. Captured connection/status requests C, ?, and telemetry poll # only."""
+"""OM Power Control monitor, session worker and local UI."""
 import argparse,errno,json,socket,threading,time,secrets,tempfile,signal,os
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from decoder import Decoder
+from cat_recovery import Recovery, supported as cat_supported
 SLOW_FIELDS=('plate_a','plate_v','screen_v','heater_a_v','heater_b_v','mains_v','temperature_c','grid_a_v','grid_b_v')
 # Seconds an amplifier alert stays visible after it was last received (None: until reconnect).
 # HF/HVF stay latched for this session: silence is not confirmed recovery.
@@ -91,6 +92,7 @@ class Monitor:
  def __init__(self,simulate=False,allow_hardware=False,read_only=False,mode_test=False,power_test=False,readiness_test=False,tune_test=False,trace=None):
   if sum(map(bool,(read_only,mode_test,power_test,readiness_test,tune_test)))>1:raise ValueError('Choose one amplifier access policy')
   self.lock=threading.Lock();self.stop=threading.Event();self.thread=None;self.settings=settings.load();self.controls=Controls();self.state={'connection':'Disconnected'};self.connection_history=deque(maxlen=32);self.command_history=deque(maxlen=64)
+  self.cat=Recovery()
   self.simulate=simulate;self.allow_hardware=allow_hardware;self.read_only=read_only;self.simulator=None
   self.mode_test=mode_test;self.mode_test_sent=0
   self.power_test=power_test;self.power_test_sent=0
@@ -102,9 +104,11 @@ class Monitor:
    from simulator import simulator_for
    self.simulator=simulator_for(self.settings.get('model'));self.settings.update(host='simulation',auto_connect=False,share_dxc=False)
  def snapshot(self):
-  with self.lock:s={**self.state,'simulated':self.simulate,'read_only':self.read_only,'mode_test':self.mode_test,'mode_test_sent':self.mode_test_sent,'power_test':self.power_test,'power_test_sent':self.power_test_sent,'readiness_test':self.readiness_test,'readiness_test_sent':self.readiness_test_sent,'control':self.controls.view(),'settings':dict(self.settings),'connection_history':list(self.connection_history),'command_history':list(self.command_history)}
+  with self.lock:s={**self.state,'cat_recovery_status':self.cat.message if self.settings.get('auto_cat_recovery') and self.state.get('connection')=='Connected' else '','simulated':self.simulate,'read_only':self.read_only,'mode_test':self.mode_test,'mode_test_sent':self.mode_test_sent,'power_test':self.power_test,'power_test_sent':self.power_test_sent,'readiness_test':self.readiness_test,'readiness_test_sent':self.readiness_test_sent,'control':self.controls.view(),'settings':dict(self.settings),'connection_history':list(self.connection_history),'command_history':list(self.command_history)}
   if not any((self.read_only,self.mode_test,self.power_test,self.readiness_test,self.tune_test)):
    s['antenna_selector']=antenna_choices(s,time.monotonic())
+   if s['settings'].get('auto_cat_recovery') and s.get('connection')=='Connected' and s.get('info') and not cat_supported(s['info']):
+    s['cat_recovery_status']='CAT recovery is unavailable for this amplifier or firmware version.'
   s.pop('antenna_settings',None);s.pop('antenna_idle_port',None)
   field_times=s.pop('_field_times',{})
   band_poll=s.pop('_band_poll',None)
@@ -152,7 +156,7 @@ class Monitor:
    limit=12 if key=='frequency_khz' else 3
    if s['connection']!='Connected' or received is None or now-received>limit:s[key]=None
   off_model=profile.get('name')=='OM-3501A' and s.get('status')=='Off'
-  if off_model and slow_link and band_poll is not None and s.get('frequency_khz') is not None:
+  if s.get('status')=='Off' and slow_link and band_poll is not None and s.get('frequency_khz') is not None:
    s['frequency_khz'],s['antenna_name'],s['antenna_number']=off_band_readings(s,field_times,band_poll,now)
   # Keep the last reported name through the same short gap as the link badge.
   off_antenna_hold=off_model and s.get('badge_connection')=='Connected'
@@ -204,6 +208,8 @@ class Monitor:
    value=settings.validate({**self.settings,**value})
    active=self.thread and self.thread.is_alive()
    if active and any(value[k]!=self.settings[k] for k in ('host','port','model')):raise ValueError('Disconnect before changing amplifier address, port or model')
+   if self.cat.phase and (value['k4_host']!=self.settings['k4_host'] or value['auto_cat_recovery']!=self.settings['auto_cat_recovery']):
+    if value['auto_cat_recovery']:raise ValueError('Wait for CAT recovery to finish before changing the radio')
    self.settings=settings.save(value)
  def configure_display(self,value):
   if not isinstance(value,dict) or len(value)!=1 or not set(value)<= {'secondary_measurement','language',*settings.TUNE_NOTICE_KEYS}:raise ValueError('Choose a display preference')
@@ -214,6 +220,7 @@ class Monitor:
   with self.lock:
    pending={'action':str(action)[:20],'id':str(key)[:100],'source':'DXC' if source=='DXC' else 'standalone'}
    try:
+    if self.cat.phase and self.cat.phase!='verify':raise ValueError('Wait for CAT recovery to finish')
     if self.read_only:raise ValueError('Read-only telemetry: operating and tuning commands are blocked')
     if action in ANTENNA_ACTIONS and any((self.mode_test,self.power_test,self.readiness_test,self.tune_test)):
      raise ValueError('Antenna selection is unavailable in the restricted test session')
@@ -315,7 +322,7 @@ class Monitor:
    else:
     if not self.allow_hardware:raise ValueError('Hardware access is disabled')
     session=amplifier_session((self.settings['host'],self.settings['port']),self.stop,record,read_only=self.read_only,mode_test=self.mode_test,power_test=self.power_test,readiness_test=self.readiness_test,trace=self.trace)
-   with session as (sock,handshake):
+   with session as (sock,handshake), self.cat.session(sock):
     if self.tune_test:
      from session_protocol import TuneTestSocket
      sock=TuneTestSocket(sock,self.record_connection,self.tune_test_counts)
@@ -338,8 +345,14 @@ class Monitor:
     sock.sendall(b'?');sock.sendall(b'1')   # 1: one INFO request (model, firmware, hours) per connection
     fan_queried=False;next_antenna_settings=0;next_exit_status=0;next_poll=0;next_frequency=0;next_status=time.monotonic()+2;band_poll=None
     with self.lock:self.state={'connection':'Waiting for amplifier data','_received':received};self.identify_until=received+IDENTIFY_SECONDS
+    tokens=[]
     while not self.stop.is_set():
      now=time.monotonic()
+     enabled=(self.settings.get('auto_cat_recovery') and not any((self.simulate,self.read_only,self.mode_test,self.power_test,self.readiness_test,self.tune_test))
+              and cat_supported(dec.state.get('info')))
+     if enabled or self.cat.phase or self.cat.radio.sock or self.cat.candidate:
+      self.cat.tick(self,sock,tokens,now)
+     tokens=[]
      if now-received>10:raise TelemetryTimeout('No amplifier data for 10 seconds')
      with self.lock:
       previous=self.controls.pending;self.controls.tick()
@@ -362,11 +375,11 @@ class Monitor:
       if self.trace is not None and self.controls.last_secret:self.trace.redact_next=True   # the password must never reach a trace file
       sock.sendall(command);next_status=now+2
       with self.lock:self.trace_command('sent',self.controls.pending)
-     if now>=next_status and not command and not dec.state.get('transmitting') and dec.state.get('status') not in ('Warming up','Cooling down','Off') and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
+     if now>=next_status and self.cat.phase in (None,'verify') and not command and not dec.state.get('transmitting') and dec.state.get('status') not in ('Warming up','Cooling down','Off') and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
       with self.lock:waiting=self.controls.pending is not None
       if not waiting:sock.sendall(b'?')
       next_status=now+2
-     if now>=next_poll:
+     if now>=next_poll and self.cat.phase in (None,'verify'):
       sock.sendall(b'#');next_poll=now+1
      with self.lock:asking=not command and self.controls.wants_status()
      if asking and now>=next_exit_status and not dec.state.get('transmitting'):
@@ -377,20 +390,20 @@ class Monitor:
       fan_queried=True
       if resolve_profile(self.settings.get('model'),dec.state.get('info'))[0].get('fan_control') is True:sock.sendall(b'2')
      with self.lock:waiting=self.controls.pending is not None
-     if now>=next_antenna_settings and not waiting and not command and not any((self.read_only,self.mode_test,self.power_test,self.readiness_test,self.tune_test)):
+     if now>=next_antenna_settings and not self.cat.phase and not waiting and not command and not any((self.read_only,self.mode_test,self.power_test,self.readiness_test,self.tune_test)):
       info=dec.state.get('info') or {}
       if (info.get('model','').replace('-','').upper()=='OM3501A' and info.get('firmware') in ('03.42','3.42')
           and dec.state.get('transmitting') is False and not dec.state.get('tune_mode')):
        sock.sendall(b'$');next_antenna_settings=now+30
-     if now>=next_frequency and not command and not waiting and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
+     if now>=next_frequency and self.cat.phase in (None,'verify') and not command and not waiting and dec.state.get('tune_mode')!='manual' and dec.state.get('autotune_phase') not in ('entered','waiting','tuning','unknown','aborted'):
       # The startup status can outlive a band change while high power is off.
       # Refresh the antenna with the existing frequency poll, once it has a reading.
       if (dec.state.get('status')=='Off' and dec.state.get('transmitting') is False
           and dec.state.get('frequency_khz') is not None
-          and resolve_profile(self.settings.get('model'),dec.state.get('info'))[0].get('name')=='OM-3501A'):
+          and (enabled or resolve_profile(self.settings.get('model'),dec.state.get('info'))[0].get('name')=='OM-3501A')):
        band_poll=(now,off_band_readings(dec.state,field_times,band_poll,now))
        sock.sendall(b'?')
-      sock.sendall(b'F');next_frequency=now+5
+      sock.sendall(b'F');next_frequency=now+(1 if enabled and dec.state.get('status') in ('Off','Standby') else 5)
      try:data=sock.recv(8192)
      except socket.timeout:
       if time.monotonic()-received>10:raise TelemetryTimeout('No amplifier data for 10 seconds')
@@ -398,6 +411,7 @@ class Monitor:
      if not data:raise ConnectionError('Amplifier closed the connection')
      revision=dec.measurement_revision;field_revisions=dict(dec.field_revisions)
      updates=dec.feed(data)
+     tokens=dec.tokens
      if dec.state.get('status')!='Off':band_poll=None
      self.trace_decoded(dec)
      session_replies=[token for token in dec.tokens if token in ('CON','COFF')]

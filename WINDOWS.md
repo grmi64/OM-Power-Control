@@ -136,7 +136,7 @@ acknowledgment requirements and no automatic operating-command retries remain.
 Only amplifier-confirmed completion counts as successful automatic tuning.
 
 The operator supplies and stops tuning RF at the manufacturer-prescribed drive.
-The app has no radio/CAT interface, never keys a radio and never changes its drive
+Optional CAT recovery reads K4 LAN status. The app never keys a radio or changes its drive
 power. Stop stops amplifier tuning only. Exiting or disconnecting is not a way to
 stop RF or turn off the amplifier. Preserve the manufacturer's operating limits,
 warm-up/cooling sequences and equipment protections.

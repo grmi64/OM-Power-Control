@@ -1,8 +1,8 @@
-import json,os,re,tempfile,sys
+import ipaddress,json,os,re,tempfile,sys
 from pathlib import Path
 TUNE_NOTICE_KEYS=('skip_auto_tune_notice','skip_manual_tune_notice')
 UI_LANGUAGES=('system','en','de','fr','sk')
-DEFAULTS={'language':'system',**dict.fromkeys(TUNE_NOTICE_KEYS,False),'host':'','port':10001,'auto_connect':False,'callsign':'','model':'OM-3501A','secondary_measurement':'reflected','share_dxc':False}
+DEFAULTS={'language':'system',**dict.fromkeys(TUNE_NOTICE_KEYS,False),'host':'','port':10001,'auto_connect':False,'callsign':'','model':'OM-3501A','secondary_measurement':'reflected','share_dxc':False,'auto_cat_recovery':False,'k4_host':''}
 def data_directory():
  if sys.platform=='win32':return Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'AppData/Local')))/'OM Power Control'
  return Path.home()/'Library/Application Support/OM3501A Control'
@@ -21,11 +21,21 @@ def validate(value):
  measurement=value.get('secondary_measurement','reflected')
  if measurement not in ('reflected','input','plate_a','gain_db'):raise ValueError('Choose a supported display measurement')
  if 'share_dxc' in value and type(value['share_dxc']) is not bool:raise ValueError('Choose whether to share with DX Caliber')
+ recovery=value.get('auto_cat_recovery',False)
+ if type(recovery) is not bool:raise ValueError('Choose whether to recover CAT automatically')
+ radio=value.get('k4_host','')
+ if not isinstance(radio,str):raise ValueError('Enter the radio’s local IPv4 address')
+ radio=radio.strip()
+ if recovery or radio:
+  try:address=ipaddress.IPv4Address(radio)
+  except ValueError:raise ValueError('Enter the radio’s local IPv4 address') from None
+  if not any(address in ipaddress.ip_network(block) for block in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')) or radio==host:
+   raise ValueError('Enter a different local IPv4 address for the radio and amplifier')
  notices={key:value.get(key,False) for key in TUNE_NOTICE_KEYS}
  if any(type(choice) is not bool for choice in notices.values()):raise ValueError('Invalid tuning notice preference')
  language=value.get('language','system')
  if language not in UI_LANGUAGES:raise ValueError('Choose a supported interface language')
- return {'language':language,**notices,'share_dxc':value.get('share_dxc') is True,'secondary_measurement':measurement,'host':host,'port':port,'auto_connect':value.get('auto_connect') is True,'callsign':callsign,'model':model}
+ return {'auto_cat_recovery':recovery,'k4_host':radio,'language':language,**notices,'share_dxc':value.get('share_dxc') is True,'secondary_measurement':measurement,'host':host,'port':port,'auto_connect':value.get('auto_connect') is True,'callsign':callsign,'model':model}
 def load():
  try:return validate(json.loads(location().read_text()))
  except (OSError,ValueError,TypeError):return dict(DEFAULTS)

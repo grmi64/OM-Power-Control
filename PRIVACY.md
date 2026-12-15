@@ -43,6 +43,10 @@ using its TCP protocol. This is distinct from sending data to the developer.
 Connection/session behavior follows the selected mode and saved preferences.
 Simulation does not open an amplifier connection and ignores hardware auto-connect.
 
+Optional CAT recovery is off by default. In normal hardware mode it uses the
+saved private K4 address to read the VFO frequencies, split and transmit status
+over the local network. Recovery commands go to the configured amplifier.
+
 Optional DX Caliber integration is off by default and disabled in simulation and
 read-only mode. If enabled in a supported hardware mode, a loopback feed makes
 selected amplifier readings, state and display information available to local
